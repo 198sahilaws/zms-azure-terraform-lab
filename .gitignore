@@ -30,3 +30,11 @@ override.tf.json
 # Commit .terraform.lock.hcl (not ignored on purpose).
 terraform.tfvars
 *.tar
+
+# Operator files Terraform writes into each deployment directory on apply
+# (modules/estate and modules/estate-ringfenced). They are regenerated on
+# every apply and carry live public IPs, the Key Vault name and local key
+# paths, so they never belong in git. The templates they come from
+# (*.tftpl) are not matched by these names.
+connection-details.txt
+verify-ring-fence.sh

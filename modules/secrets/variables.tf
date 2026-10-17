@@ -118,7 +118,7 @@ variable "dsrm_password" {
 }
 
 variable "domain_join_username" {
-  description = "Account used to join the domain and promote ADC/RODC."
+  description = "Account used to join the domain and promote ADC/RODC. Empty: Ansible uses winrm_username / winrm_password instead (the Windows admin account, a Domain Admin once the forest exists)."
   type        = string
   default     = ""
   nullable    = false

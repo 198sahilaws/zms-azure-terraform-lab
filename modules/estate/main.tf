@@ -288,6 +288,24 @@ check "dns_zone_vs_ad_forest" {
   }
 }
 
+# The forest root DC turns the Windows admin account into a domain account
+# with windows_admin_password, and Ansible makes it a Domain Admin. Naming that
+# account as the domain-join account with a DIFFERENT password makes every
+# join and promotion fail after several minutes of retries. A warning, not an
+# error: the account's domain password may have been changed on purpose after
+# the forest was built. Leaving both domain_join_* empty avoids the coupling
+# (Ansible then uses the admin account and its own password).
+check "domain_join_matches_admin_password" {
+  assert {
+    condition = !(
+      var.domain_join_username != "" &&
+      lower(replace(replace(var.domain_join_username, "/^.*\\\\/", ""), "/@.*$/", "")) == lower(var.windows_admin_username) &&
+      var.domain_join_password != var.windows_admin_password
+    )
+    error_message = "domain_join_username names the Windows admin account (${var.windows_admin_username}), but domain_join_password differs from windows_admin_password. The forest root DC carries that account into the domain with windows_admin_password, so domain joins and ADC/RODC promotion will be refused. Leave domain_join_username and domain_join_password empty to use the admin account, set domain_join_password to windows_admin_password, or name a different domain account."
+  }
+}
+
 # A key in vm_sizes or vm_zones that names no instance is almost always a typo
 # (it would silently fall back to the default). Warn rather than fail, so a
 # shared tfvars can still list instances another deployment does not build.

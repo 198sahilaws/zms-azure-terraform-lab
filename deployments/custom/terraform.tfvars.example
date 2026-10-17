@@ -12,8 +12,10 @@
 # Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
 #   windows_admin_password  = "..."   # required
 #   dsrm_password           = "..."   # when windows_hosts has a dc
-#   domain_join_username    = "..."   # when windows_hosts has members/adc/rodc
-#   domain_join_password    = "..."
+#   domain_join_username    = "..."   # optional, for members/adc/rodc. Leave BOTH
+#   domain_join_password    = "..."   # out to use the Windows admin account; if you
+#                                     # name that account, the password MUST equal
+#                                     # windows_admin_password.
 #   mysql_root_password     = "..."   # Linux db hosts
 #   servicedesk_db_password = "..."   # Service Desk
 #   zms_app_db_password     = "..."   # ZMS microservices app account

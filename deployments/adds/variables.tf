@@ -156,7 +156,7 @@ variable "dsrm_password" {
 }
 
 variable "domain_join_password" {
-  description = "Domain-join password."
+  description = "Password for domain_join_username. Leave empty together with domain_join_username to use the Windows admin account and its password."
   type        = string
   default     = ""
   sensitive   = true
@@ -191,7 +191,7 @@ variable "zms_app_db_password" {
 }
 
 variable "domain_join_username" {
-  description = "Domain-join account."
+  description = "Domain-join account (domain_join_username). Leave empty to use the Windows admin account (windows_admin_username), which the forest root DC carries into the domain and Ansible makes a Domain Admin. If you name that same account here, domain_join_password must equal windows_admin_password (terraform plan warns otherwise)."
   type        = string
   default     = ""
 }

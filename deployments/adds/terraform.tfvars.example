@@ -12,8 +12,12 @@
 # Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
 #   windows_admin_password  = "..."   # required: local admin on every Windows VM
 #   dsrm_password           = "..."   # required by windows-adds (forest DSRM)
-#   domain_join_username    = "..."   # e.g. zmsadmin (Domain Admin after the forest)
-#   domain_join_password    = "..."
+#   domain_join_username    = "..."   # optional. Leave BOTH domain_join_* out to
+#   domain_join_password    = "..."   # use the Windows admin account (zmsadmin),
+#                                     # which the forest root makes a Domain Admin.
+#                                     # If you name zmsadmin here, the password
+#                                     # MUST equal windows_admin_password: the DC
+#                                     # carries the account over with that one.
 #   samba_password          = "..."   # only if you add a Linux fileshare
 # =============================================================================
 
