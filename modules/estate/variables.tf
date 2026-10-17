@@ -1,0 +1,285 @@
+# ---------------------------------------------------------------------------
+# Identity of the estate
+# ---------------------------------------------------------------------------
+
+variable "location" {
+  description = "Azure region."
+  type        = string
+}
+
+variable "prefix" {
+  description = "naming prefix (2-10 lowercase letters/digits)."
+  type        = string
+  default     = "zms"
+}
+
+variable "environment" {
+  description = "Estate name; becomes the Environment tag and the env_<value> Ansible group."
+  type        = string
+}
+
+variable "owner" {
+  description = "Owner tag."
+  type        = string
+  default     = ""
+}
+
+variable "project" {
+  description = "Project tag."
+  type        = string
+  default     = "zms-azure-lab"
+}
+
+variable "cost_center" {
+  description = "CostCenter tag."
+  type        = string
+  default     = ""
+}
+
+variable "tags" {
+  description = "Extra tags for every resource."
+  type        = map(string)
+  default     = {}
+}
+
+# ---------------------------------------------------------------------------
+# Network
+# ---------------------------------------------------------------------------
+
+variable "vnet_cidr" {
+  description = "VNet address space."
+  type        = string
+}
+
+variable "subnet_newbits" {
+  description = "Bits added to the VNet prefix per tier subnet (8: /16 -> /24, as on AWS)."
+  type        = number
+  default     = 8
+}
+
+variable "create_private_eks_subnet" {
+  description = "Create the reserved private-eks tier."
+  type        = bool
+  default     = true
+}
+
+variable "nat_gateway_sku" {
+  description = "Standard or StandardV2."
+  type        = string
+  default     = "Standard"
+}
+
+variable "dns_servers" {
+  description = "Custom VNet DNS servers. Empty uses Azure DNS."
+  type        = list(string)
+  default     = []
+}
+
+variable "bastion_allowed_cidrs" {
+  description = "Source CIDRs allowed to reach the bastions. No default."
+  type        = list(string)
+}
+
+variable "private_dns_zone_name" {
+  description = "Azure Private DNS zone for the estate. Empty creates none (use empty for adds, where the domain controllers own DNS)."
+  type        = string
+  default     = ""
+}
+
+variable "dns_host_aliases" {
+  description = "Add an A record per host key (e.g. web.<zone>) next to the auto-registered computer names."
+  type        = bool
+  default     = true
+}
+
+variable "ad_domain_name" {
+  description = "The AD forest name the Ansible windows-adds play builds. Used only to warn if the Private DNS zone has the same name while a dc is present."
+  type        = string
+  default     = "alcor.co.in"
+}
+
+# ---------------------------------------------------------------------------
+# Compute
+# ---------------------------------------------------------------------------
+
+variable "vm_size" {
+  description = "Default size for every VM. Must support encryption at host and Trusted Launch."
+  type        = string
+  default     = "Standard_B2s_v2"
+}
+
+variable "os_disk_storage_account_type" {
+  description = "OS disk type for every VM."
+  type        = string
+  default     = "StandardSSD_LRS"
+}
+
+variable "encryption_at_host_enabled" {
+  description = "Encryption at host on every VM (decision 2)."
+  type        = bool
+  default     = true
+}
+
+variable "trusted_launch" {
+  description = "Secure Boot and vTPM on every VM."
+  type        = bool
+  default     = true
+}
+
+variable "linux_hosts" {
+  description = "Linux workloads (see modules/compute-linux). Keys must not collide with windows_hosts keys."
+  type = map(object({
+    distro     = string
+    os_version = optional(string)
+    role       = string
+    size       = optional(string)
+    zone       = optional(string)
+    private_ip = optional(string)
+    tags       = optional(map(string), {})
+  }))
+  default = {}
+}
+
+variable "windows_hosts" {
+  description = "Windows workloads (see modules/compute-windows). Keys at most 8 characters and distinct from linux_hosts keys."
+  type = map(object({
+    role       = string
+    size       = optional(string)
+    zone       = optional(string)
+    private_ip = optional(string)
+    tags       = optional(map(string), {})
+  }))
+  default = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.windows_hosts), keys(var.linux_hosts))) == 0
+    error_message = "windows_hosts and linux_hosts must not share keys (they become DNS aliases and VM names)."
+  }
+}
+
+variable "windows_patch_mode" {
+  description = "Manual (Windows Update off) or AutomaticByOS, for Windows workloads."
+  type        = string
+  default     = "Manual"
+}
+
+variable "create_linux_bastion" {
+  description = "Build the Linux SSH bastion."
+  type        = bool
+  default     = true
+}
+
+variable "create_windows_bastion" {
+  description = "Build the Windows RDP bastion."
+  type        = bool
+  default     = false
+}
+
+# ---------------------------------------------------------------------------
+# Ansible control node
+# ---------------------------------------------------------------------------
+
+variable "enable_ansible_control" {
+  description = "Build the Ansible control node (and its identity and Key Vault grants)."
+  type        = bool
+  default     = true
+}
+
+variable "control_repo_url" {
+  description = "Ansible repo URL. Empty = no automation (supported)."
+  type        = string
+  default     = ""
+}
+
+variable "control_repo_branch" {
+  description = "Branch the control node tracks."
+  type        = string
+  default     = "main"
+}
+
+variable "alert_webhook_url" {
+  description = "Failure-alert webhook written to estate.env (ANSIBLE_ALERT_WEBHOOK_URL)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+# ---------------------------------------------------------------------------
+# Credentials: the 10-key Ansible secret
+# ---------------------------------------------------------------------------
+
+variable "populate_ansible_secret" {
+  description = "Write the credentials secret."
+  type        = bool
+  default     = true
+}
+
+variable "windows_admin_username" {
+  description = "Windows local administrator (winrm_username)."
+  type        = string
+  default     = "zmsadmin"
+}
+
+variable "windows_admin_password" {
+  description = "Windows local administrator password (winrm_password). Required, as on AWS."
+  type        = string
+  sensitive   = true
+}
+
+variable "dsrm_password" {
+  description = "AD DSRM password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "domain_join_username" {
+  description = "Domain-join account."
+  type        = string
+  default     = ""
+}
+
+variable "domain_join_password" {
+  description = "Domain-join password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "mysql_root_password" {
+  description = "MySQL/MariaDB root password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "servicedesk_db_password" {
+  description = "Service Desk sdapp password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "samba_password" {
+  description = "Samba password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "zms_app_db_password" {
+  description = "ZMS zmsapp password (new tenth key)."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# ---------------------------------------------------------------------------
+# Operator output
+# ---------------------------------------------------------------------------
+
+variable "write_connection_details" {
+  description = "Write connection-details.txt (no secrets) into the deployment directory."
+  type        = bool
+  default     = true
+}

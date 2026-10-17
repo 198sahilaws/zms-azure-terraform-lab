@@ -1,0 +1,9 @@
+# Files that end up on Linux VMs must keep LF endings even when the repo is
+# checked out on Windows: a CR in cloud-init's bash script breaks it.
+*.sh     text eol=lf
+*.tftpl  text eol=lf
+*.yaml   text eol=lf
+*.yml    text eol=lf
+
+*.tf     text
+*.md     text

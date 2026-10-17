@@ -1,0 +1,25 @@
+# Copy to terraform.tfvars (non-secret settings; may be committed).
+# Passwords go in secrets.auto.tfvars (git-ignored):
+#   windows_admin_password  = "..."
+#   dsrm_password           = "..."
+#   domain_join_username    = "..."
+#   domain_join_password    = "..."
+#   mysql_root_password     = "..."
+#   servicedesk_db_password = "..."
+#   samba_password          = "..."
+#   zms_app_db_password     = "..."
+
+# subscription_id     = "00000000-0000-0000-0000-000000000000"
+location              = "centralindia"
+bastion_allowed_cidrs = ["203.0.113.10/32"] # replace with your public IP
+# control_repo_url    = "https://github.com/<owner>/<ansible repo>.git"
+
+# ZMS microservices host set (decision 7, option B), instead of the defaults:
+# linux_hosts = {
+#   ubuntu-web = { distro = "ubuntu", role = "web" }                  # catalog + inventory services
+#   rhel-web   = { distro = "rhel", os_version = "9", role = "web" }  # orders service
+#   rhel-db    = { distro = "rhel", os_version = "9", role = "db" }   # catalog + orders databases
+#   sles-web   = { distro = "sles", os_version = "15", role = "web" } # storefront
+#   sles-db    = { distro = "sles", os_version = "15", role = "db" }  # inventory database
+# }
+# windows_hosts = {}

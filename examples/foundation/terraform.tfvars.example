@@ -1,0 +1,41 @@
+# Copy to terraform.tfvars for the non-secret settings.
+# Put the password in secrets.auto.tfvars (git-ignored), not here:
+#   windows_admin_password = "..."
+
+# subscription_id = "00000000-0000-0000-0000-000000000000"
+location    = "centralindia"
+prefix      = "zms"
+environment = "fdn"
+owner       = ""
+cost_center = ""
+
+vnet_cidr             = "10.191.0.0/16"
+bastion_allowed_cidrs = ["203.0.113.10/32"] # replace with your public IP
+
+# Step 5: one host per distro and version, laid out for the ZMS app
+# (decision 7, option B). 8 workloads x 2 vCPU + the control node = 18 vCPU;
+# check quota first. Uncomment to replace the step-4 default (one Ubuntu web).
+#
+# linux_hosts = {
+#   ubuntu-web    = { distro = "ubuntu", role = "web" }                    # catalog + inventory services
+#   rhel9-web     = { distro = "rhel", os_version = "9", role = "web" }    # orders service
+#   rhel9-db      = { distro = "rhel", os_version = "9", role = "db" }     # catalog + orders databases
+#   sles15-web    = { distro = "sles", os_version = "15", role = "web" }   # storefront
+#   sles15-db     = { distro = "sles", os_version = "15", role = "db" }    # inventory database
+#   rhel8-client  = { distro = "rhel", os_version = "8", role = "client" } # exercises the python3.11 bootstrap
+#   rhel10-client = { distro = "rhel", os_version = "10", role = "client" }
+#   sles16-client = { distro = "sles", os_version = "16", role = "client" }
+# }
+
+# Step 6: the adds layout (AD forest) plus the Windows bastion. Five Windows
+# VMs x 2 vCPU. dc/adc/rodc get static IPs .10/.11/.12 in private-app.
+# Host keys are at most 8 characters (15-character Windows computer names).
+#
+# create_windows_bastion = true
+# windows_hosts = {
+#   dc     = { role = "dc" }
+#   adc    = { role = "adc" }
+#   rodc   = { role = "rodc" }
+#   client = { role = "client" }
+#   share  = { role = "fileshare" }
+# }

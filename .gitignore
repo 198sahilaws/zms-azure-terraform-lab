@@ -1,0 +1,30 @@
+# Terraform working directories
+**/.terraform/*
+
+# State: local state holds the SSH private key and the credentials JSON in
+# plain text (decision 5). Never commit it.
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+
+# Plans can contain secret values
+*.tfplan
+tfplan
+
+# Secret variable files. Non-secret terraform.tfvars may be committed, as in
+# the AWS repo; passwords go in one of these instead.
+secrets.auto.tfvars
+*.secrets.tfvars
+
+# Private keys written by modules/keypair
+*.pem
+
+# Local overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Commit .terraform.lock.hcl (not ignored on purpose).

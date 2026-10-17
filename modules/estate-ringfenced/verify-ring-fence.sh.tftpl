@@ -1,0 +1,38 @@
+#!/bin/bash
+# Ring-fence check, rendered by Terraform with every ring host's IP and ring.
+# Run it ON a VM through az vm run-command (terraform output prints the
+# commands). It probes tcp/22 on every ring host (2s timeout) and compares
+# with what the fence should do:
+#   - from a ring host: OPEN to its own ring, BLOCKED to every other ring
+#   - from the control node or bastion (not in the list): OPEN everywhere
+# Exit 0 only when every probe matches.
+
+declare -A RING
+%{ for key, h in hosts ~}
+RING[${h.ip}]="${h.ring} ${key}"
+%{ endfor ~}
+
+MY_IPS=" $(hostname -I) "
+MY_RING="shared"
+for ip in $MY_IPS; do
+  [ -n "$${RING[$ip]:-}" ] && MY_RING="$${RING[$ip]%% *}"
+done
+echo "probing from $(hostname) ($(hostname -I | awk '{print $1}')), ring: $MY_RING"
+
+RESULTS=$(
+  for ip in "$${!RING[@]}"; do
+    case "$MY_IPS" in *" $ip "*) continue ;; esac   # never probe ourselves
+    ring="$${RING[$ip]%% *}"; name="$${RING[$ip]#* }"
+    if [ "$MY_RING" = "shared" ] || [ "$MY_RING" = "$ring" ]; then want=OPEN; else want=BLOCKED; fi
+    if timeout 2 bash -c "</dev/tcp/$ip/22" 2>/dev/null; then got=OPEN; else got=BLOCKED; fi
+    if [ "$want" = "$got" ]; then mark=ok; else mark=MISMATCH; fi
+    printf '  %-8s %-20s %-15s want %-7s got %-7s\n' "$mark" "$name" "$ip" "$want" "$got"
+  done | sort -k2
+)
+echo "$RESULTS"
+
+if grep -q MISMATCH <<< "$RESULTS"; then
+  echo "FAIL: the fence does not match the design"
+  exit 1
+fi
+echo "PASS"

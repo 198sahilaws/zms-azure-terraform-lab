@@ -1,0 +1,126 @@
+# ZMS Azure Lab: Terraform
+
+Azure port of the ZMS AWS lab infrastructure. Terraform builds the network, identities, Key Vault and VMs; Ansible (separate repo) configures everything inside the guests. The design and decisions are in the work-breakdown doc for this project.
+
+## Status
+
+Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full converge) is Ansible work in the other repo.
+
+| Path | State |
+| --- | --- |
+| `modules/naming`, `keypair`, `identity`, `secrets` | Written (step 2) |
+| `modules/network` | Written (step 3) |
+| `modules/ansible-control`, `compute-linux` | Written (steps 4-5) |
+| `modules/compute-windows`, `bastion`, `bastion-windows` | Written (step 6) |
+| `modules/dns`, `estate`; `deployments/adds`, `web-app`, `custom` | Written (step 7) |
+| `examples/foundation` | Superseded by the deployments; keep it as a module test bed or delete it |
+| `modules/network-ringfence`, `estate-ringfenced`; `deployments/multi-environment-ring-fencing` | Written (step 9) |
+
+**Validation so far.** On 2026-10-16 every root (`examples/foundation` and the four deployments) passed `validate` and `fmt` under OpenTofu 1.10.7 with azurerm 5.5.0, built from the same provider source as Terraform's. The naming, subnet, ring address-plan, Windows, Linux and template logic was also evaluated with real inputs, and `verify-ring-fence.sh` was exercised against live sockets for its pass and fail paths. Nothing has run under HashiCorp Terraform or been applied yet.
+
+## Prerequisites
+
+- Terraform 1.9 or later (the latest release is recommended for azurerm 5.x).
+- Azure CLI, signed in with `az login`, default subscription set.
+- On the subscription: **Owner**, or **Contributor + User Access Administrator**. Role assignments (Reader, Key Vault roles) need `Microsoft.Authorization/roleAssignments/write`; purging the vault on destroy needs Contributor-level rights.
+- Once per subscription, before step 4 (first VM): register encryption at host and wait for `Registered`.
+
+  ```powershell
+  az feature register --namespace Microsoft.Compute --name EncryptionAtHost
+  az feature show --namespace Microsoft.Compute --name EncryptionAtHost --query properties.state
+  az provider register --namespace Microsoft.Compute
+  ```
+
+- Before step 4, confirm the VM size supports encryption at host and Trusted Launch in your region and that you have quota (the step-4 test uses 2 VMs of 2 vCPUs):
+
+  ```powershell
+  az vm list-skus -l centralindia --size Standard_B2s_v2 --query "[].{size:name, encAtHost:capabilities[?name=='EncryptionAtHostSupported'].value|[0], trustedLaunchDisabled:capabilities[?name=='TrustedLaunchDisabled'].value|[0], restrictions:restrictions[0].reasonCode}" -o table
+  az vm list-usage -l centralindia --query "[?contains(name.value,'BSv2') || name.value=='cores'].{name:name.localizedValue, used:currentValue, limit:limit}" -o table
+  ```
+
+  If `encAtHost` is not `True`, set `vm_size` to a size that reports it (for example `Standard_D2s_v5`).
+
+## Deployments
+
+| Deployment | Environment | VNet | Builds | Private DNS zone |
+| --- | --- | --- | --- | --- |
+| `deployments/adds` | `adds` | 10.192.0.0/16 | 5 Windows (dc, adc, rodc, client, fileshare), Windows bastion, control node: 7 VMs | none (the DCs own `alcor.co.in`) |
+| `deployments/web-app` | `webapp` | 10.191.0.0/16 | 4 Ubuntu (web, middleware, db, client), Linux bastion, control node: 6 VMs | `webapp.internal.local` (tfvars example: `alcor.co.in`, as committed on AWS) |
+| `deployments/custom` | `dev` | 10.0.0.0/16 | Every estate input exposed. Defaults: 2 Ubuntu (web, db), 2 Windows (dc, client), Linux bastion, control node: 6 VMs | `internal.example.local` |
+| `deployments/multi-environment-ring-fencing` | `ringfence` | 10.90.0.0/16 | 3 rings (prod, uat, dev) x 4 Ubuntu tiers (web, middleware, db, client), shared Linux bastion, control node: 14 VMs | `ringfence.internal.local` (tfvars example: `alcor.co.in`) |
+
+Each deployment writes `connection-details.txt` (SSH/RDP/serial-console commands, no secrets) next to its state. The ring-fence deployment also writes `verify-ring-fence.sh`; `terraform output -raw verify_ring_fence` runs it from the control node (expect every host OPEN) and from each ring's web host (expect own ring OPEN, other rings BLOCKED), and it exits non-zero on any mismatch.
+
+**Ring address plan** (as on AWS): shared block 10.90.0.0/20 with public 10.90.0.0/24 and management 10.90.8.0/24; rings prod 10.90.16.0/20, uat 10.90.32.0/20, dev 10.90.48.0/20; tiers web/middleware/db/client at .16/.17/.18/.19 inside prod (likewise for the others). The `environments` list is append-only: position sets each ring's block.
+
+```powershell
+cd deployments\web-app
+Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs and control_repo_url
+Set-Content secrets.auto.tfvars 'windows_admin_password = "..."'   # plus the other passwords this deployment needs
+terraform init
+terraform apply
+Get-Content connection-details.txt
+Invoke-Expression (terraform output -raw verify_vms)
+Invoke-Expression (terraform output -raw verify_control_node)   # uses ..\..\scripts\verify-control-node.sh
+```
+
+## Running the step 2-6 checks (examples/foundation)
+
+```powershell
+cd examples\foundation
+Copy-Item terraform.tfvars.example terraform.tfvars
+Set-Content secrets.auto.tfvars 'windows_admin_password = "<at least 12 characters, 3 of: upper, lower, digit, symbol>"'
+terraform init
+terraform validate
+terraform apply
+
+# Step-2 gate
+Invoke-Expression (terraform output -raw verify_secret_keys)       # expect the 10 key names
+Invoke-Expression (terraform output -raw verify_role_assignments)  # expect Reader (RG) + Key Vault Secrets User (vault)
+
+# Step-3 gate
+terraform output subnet_cidrs                                      # expect 10.191.0.0/24, .10.0/24, .20.0/24, .30.0/24
+Invoke-Expression (terraform output -raw verify_subnets)           # expect defaultOutbound false, natGateway and nsg set on all 4
+
+# Step-4 gate (wait about 5 minutes after apply for cloud-init and the first bootstrap run)
+Invoke-Expression (terraform output -raw verify_vms)               # expect encAtHost True and TrustedLaunch on both VMs
+Invoke-Expression (terraform output -raw verify_control_node)      # expect PASS: tokens, the VM list with tags, 10 secret keys
+
+# Step 5: uncomment linux_hosts in terraform.tfvars, apply, re-run verify_vms
+# Step 6: uncomment windows_hosts and create_windows_bastion, apply, then:
+Invoke-Expression (terraform output -raw verify_winrm_bootstrap)   # expect Succeeded / 0 for every Windows host
+Invoke-Expression (terraform output -raw verify_control_node)      # WinRM section: expect OK and a ProductVersion per host
+terraform output bastion_ssh                                       # SSH into the Linux bastion
+
+# Rebuild check: destroy must purge the vault, and a fresh apply must succeed
+terraform destroy
+terraform apply
+```
+
+The first apply pauses for 60 seconds after granting you Key Vault Secrets Officer, so the role has propagated before the secret is written. A 403 on the secret write means it needed longer: re-run `terraform apply`, or raise `rbac_propagation_wait`.
+
+## Decisions that shape this code
+
+| Decision | Effect here |
+| --- | --- |
+| azurerm 5.x (the doc said 4.x; 5.0 shipped July 2026) | `rbac_authorization_enabled` is required on the vault; no resource providers are registered unless listed in `resource_providers_to_register` |
+| Local state | `*.tfstate`, `*.pem` and `secrets.auto.tfvars` are git-ignored |
+| Encryption at host, no CMK | No Key Vault key or disk encryption set; the vault holds only the credentials secret, so purge protection stays off |
+| Run Command for WinRM | `enabled_for_deployment = false` on the vault |
+| One consolidated secret | 10 keys: the 9 AWS keys plus `zms_app_db_password` |
+
+## Differences from the AWS modules
+
+- **naming** also emits the resource group, Key Vault and secret names, plus a 6-character `computer_name_prefix` for 15-character Windows computer names. The secret name uses hyphens; the AWS `/` is invalid in Key Vault.
+- **keypair** no longer registers a key pair (Azure has none) and drops the optional SSM copy; the private key already lives in the consolidated secret.
+- **identity** replaces `deployment` and the control node's IAM role with user-assigned identities, created before any VM so role assignments propagate before first boot.
+- **network** builds one subnet per tier instead of one per AZ per tier, on the same `cidrsubnet` offsets (0, 10, 20, 30). No internet gateway, route tables or VPC endpoints: one NAT Gateway serves every subnet, and every subnet has default outbound access disabled. Every NSG keeps Azure's default `AllowVnetInBound`, which is the Azure form of the flat AWS workload security group; the only custom rule admits tcp/22 and tcp/3389 from `bastion_allowed_cidrs` to the public subnet. Subnets cannot carry tags in Azure, so the `Tier` tag is on each subnet's NSG.
+- **compute-linux** replaces compute-ubuntu, -rhel, -sles and -amazonlinux. Hosts are a map keyed by a stable host key, so adding or removing one never replaces another. Contract tags (`OS=linux`, `Distro`, `OSVersion` on RHEL/SLES only, `Role`) are applied last and cannot be overridden. `admin_username` per distro (`ubuntu`, `ec2-user`, `ec2-user`) matches the Ansible `distro_*.yml` files. No per-VM NSG and no `trusted_cidrs`: the flat model and the ring fence both live in subnet NSGs. No SSM user-data, no IMDSv2 block, no `ignore_changes = [ami]`.
+- **ansible-control** keeps the AWS cloud-init design (no `packages:` block, five files, self-disabling retry timer, Ansible from the PPA). `estate.env` now carries `AZURE_LOCATION`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID`, `ANSIBLE_AZURE_AUTH_SOURCE=msi`, `ANSIBLE_RESOURCE_GROUP`, `ANSIBLE_KEYVAULT_NAME`, `ANSIBLE_SECRET_NAME`, `ANSIBLE_ESTATE`, `ANSIBLE_ALERT_WEBHOOK_URL` and `CONTROL_REPO_DIR`. The bootstrap installs `azure.azcollection`'s Python requirements with `--break-system-packages`. The node is tagged `Role=ansible-control` and `OS=linux`, so it joins `os_linux` and `site.yml`'s Linux baseline converges it too; it has no `Distro` tag, so `ansible_user` falls through to the `ubuntu` user that runs the units.
+- **compute-windows** keys hosts by a host key of at most 8 characters; the computer name is `<prefix>-<key>` (at most 15). The AWS "first entry must be dc" rule becomes "exactly one dc, at most one adc and one rodc". dc, adc and rodc always get static IPs (default host numbers .10, .11, .12). The admin account comes from `admin_username`/`admin_password` (changing the password rebuilds the VMs, including the DCs). `winrm-bootstrap.ps1` runs through Run Command: same steps as the AWS user-data minus SSM, transcript at `C:\Windows\Temp\winrm-bootstrap.log`, and a non-zero exit code when no 5986 listener exists. Editing the script re-runs it without rebuilding VMs. Windows Update is off (`patch_mode = Manual`).
+- **bastion** and **bastion-windows** each get a Standard static public IP and a NIC NSG for their one port (22 or 3389) from `bastion_allowed_cidrs`. Tags as on AWS: Linux `Role=bastion` with no `OS` tag, Windows `OS=bastion`, `Role=bastion`. No user-data: Azure creates the admin account and enables RDP itself.
+- **dns** creates the Azure Private DNS zone with auto-registration on the VNet link (VMs register under their computer name), so the AWS per-host A records go. It adds one alias A record per host key (for example `web.<zone>`). The estate warns if the zone name equals the AD forest name while a dc exists.
+- **network-ringfence** keeps the AWS address plan and flat routing, but the fence is inverted: AWS fenced by omission, Azure must fence by denial because every NSG starts with `AllowVnetInBound`. Each ring has one NSG (shared by its four tier subnets): Allow from its own /20 (100), Allow from the shared public and management /24s (110, the AWS `trusted_cidrs`), Deny from the whole VNet (4000). Inbound-only and inter-ring only, as on AWS. Each ring also has its own route table; `blocked_egress_rings` adds `0.0.0.0/0 -> None` to cut that ring's internet egress (Microsoft documents that None drops traffic but not its interplay with NAT Gateway, so confirm on first use). `AppEnv` and `Tier` tags sit on NSGs and route tables, since subnets cannot be tagged.
+- **estate-ringfenced** needs no ring logic in compute: one `compute-linux` call with per-host subnets, hosts keyed `<ring>-<tier>`, `Role=<tier>`, `AppEnv=<ring>`. Rings are no longer Ubuntu-only (`tier_os`). The stale AWS comment claiming the `AppEnv` inventory group is missing is not carried over.
+- **estate** composes all of the above. It has 28 outputs against AWS's 51: SSM and IAM outputs have no counterpart, and per-host maps replace per-module lists. `connection-details.tftpl` is rewritten for SSH through the bastion (a `ProxyCommand` that works with Windows OpenSSH), RDP, serial console and Run Command.
+- **secrets** grants the control identity **Key Vault Secrets User** on the vault (the vault holds only this secret). The `attach_secrets_policy` flag and its precondition are kept for the same plan-time-unknown reason as on AWS.

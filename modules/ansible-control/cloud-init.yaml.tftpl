@@ -1,0 +1,150 @@
+#cloud-config
+# Rendered by Terraform (modules/ansible-control). Ported from the AWS
+# cloud-init.yaml.
+#
+# No packages: block on purpose. cloud-init's package module has no retry and
+# marks the whole boot failed on a transient NAT or DNS race. Instead this
+# writes five files and starts a self-disabling retry timer that runs the
+# real bootstrap until it succeeds.
+#
+# Changes from AWS: estate.env carries Azure keys; the SSM agent step and
+# python3-boto3 are gone; azure.azcollection's Python requirements are
+# installed; git runs with safe.directory so a retry after the chown works;
+# reconverge_minutes is dropped (it was never interpolated on AWS either).
+
+write_files:
+  - path: /etc/apt/apt.conf.d/99zms-force-ipv4
+    owner: root:root
+    permissions: '0644'
+    content: |
+      Acquire::ForceIPv4 "true";
+
+  # Contract 3. 0640 root:root: systemd (PID 1) reads it as root before
+  # dropping to the ubuntu user; a manual run as ubuntu cannot, which is why
+  # the Ansible scripts test [ -r ] rather than [ -f ].
+  - path: /etc/ansible/estate.env
+    owner: root:root
+    permissions: '0640'
+    content: |
+      # Injected by Terraform at control-node build time. Do not edit by hand.
+      AZURE_LOCATION=${azure_location}
+      AZURE_SUBSCRIPTION_ID=${subscription_id}
+      AZURE_CLIENT_ID=${identity_client_id}
+      ANSIBLE_AZURE_AUTH_SOURCE=msi
+      ANSIBLE_RESOURCE_GROUP=${resource_group}
+      ANSIBLE_KEYVAULT_NAME=${key_vault_name}
+      ANSIBLE_SECRET_NAME=${secret_name}
+      ANSIBLE_ESTATE=${estate}
+      ANSIBLE_ALERT_WEBHOOK_URL=${alert_webhook_url}
+      CONTROL_REPO_DIR=/opt/control-repo
+
+  - path: /usr/local/sbin/zms-control-bootstrap.sh
+    owner: root:root
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # Exit 0 = done (or nothing to do). Exit 1 = the retry timer runs it
+      # again in 5 minutes.
+      exec >>/var/log/zms-control-bootstrap.log 2>&1
+      set -x
+      echo "=== zms-control-bootstrap $(date -Is) ==="
+
+      REPO_URL='${control_repo_url}'
+      REPO_BRANCH='${control_repo_branch}'
+      REPO_DIR=/opt/control-repo
+      ADMIN_USER=ubuntu
+      export DEBIAN_FRONTEND=noninteractive
+      APT="apt-get -o DPkg::Lock::Timeout=300 -y"
+      GIT="git -c safe.directory=$REPO_DIR"
+
+      if [ -z "$REPO_URL" ]; then
+        echo "control_repo_url is empty: no automation requested."
+        systemctl disable --now zms-control-bootstrap.timer
+        exit 0
+      fi
+
+      $APT update || exit 1
+      $APT install git python3-pip python3-venv software-properties-common || exit 1
+
+      # Ansible comes from the ansible PPA, not pip and not the Ubuntu archive.
+      if ! command -v ansible-playbook >/dev/null; then
+        add-apt-repository -y ppa:ansible/ansible || exit 1
+        $APT install ansible || exit 1
+      fi
+      command -v ansible-playbook >/dev/null || exit 1
+
+      if [ -d "$REPO_DIR/.git" ]; then
+        $GIT -C "$REPO_DIR" fetch --prune origin || exit 1
+        $GIT -C "$REPO_DIR" checkout -B "$REPO_BRANCH" "origin/$REPO_BRANCH" || exit 1
+        $GIT -C "$REPO_DIR" reset --hard "origin/$REPO_BRANCH" || exit 1
+      else
+        rm -rf "$REPO_DIR"
+        git clone --branch "$REPO_BRANCH" "$REPO_URL" "$REPO_DIR" || exit 1
+      fi
+      chown -R "$ADMIN_USER:$ADMIN_USER" "$REPO_DIR"
+
+      # The ansible-* units run as the ubuntu user.
+      install -d -o "$ADMIN_USER" -g "$ADMIN_USER" /var/log/ansible /var/tmp/ansible_facts
+
+      sudo -u "$ADMIN_USER" -H ansible-galaxy collection install \
+        -r "$REPO_DIR/requirements.yml" -p "$REPO_DIR/collections" || exit 1
+
+      # azure.azcollection needs its Python SDK set in the interpreter that
+      # runs ansible-playbook. PPA Ansible on Ubuntu 24.04 uses the system
+      # python3, which is externally managed (PEP 668): hence
+      # --break-system-packages. --ignore-installed stops pip trying to
+      # uninstall apt-owned packages it cannot remove.
+      AZ_REQS="$REPO_DIR/collections/ansible_collections/azure/azcollection/requirements.txt"
+      if [ -f "$AZ_REQS" ]; then
+        python3 -m pip install --break-system-packages --ignore-installed -r "$AZ_REQS" || exit 1
+      else
+        echo "WARNING: azure.azcollection is not in requirements.yml; azure_rm inventory and Key Vault lookups will not work."
+      fi
+
+      for unit in "$REPO_DIR"/systemd/ansible-*.service "$REPO_DIR"/systemd/ansible-*.timer; do
+        [ -f "$unit" ] && install -m 0644 "$unit" /etc/systemd/system/
+      done
+      systemctl daemon-reload
+      systemctl enable --now ansible-bootstrap.timer ansible-estate.timer || exit 1
+      systemctl start --no-block ansible-bootstrap.service
+
+      systemctl disable --now zms-control-bootstrap.timer
+      echo "=== zms-control-bootstrap complete ==="
+      exit 0
+
+  # No User=: runs as root.
+  - path: /etc/systemd/system/zms-control-bootstrap.service
+    owner: root:root
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=ZMS Ansible control-node bootstrap (retried until it succeeds)
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      Type=oneshot
+      TimeoutStartSec=1800
+      ExecStart=/usr/local/sbin/zms-control-bootstrap.sh
+
+  # A self-disabling retry timer, not a convergence timer. The real cadence
+  # lives in the Ansible repo's ansible-*.timer units.
+  - path: /etc/systemd/system/zms-control-bootstrap.timer
+    owner: root:root
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Retry the ZMS control-node bootstrap until it succeeds
+
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=5min
+
+      [Install]
+      WantedBy=timers.target
+
+runcmd:
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, zms-control-bootstrap.timer]
+  - [systemctl, start, --no-block, zms-control-bootstrap.service]
+  - [systemctl, start, zms-control-bootstrap.timer]
