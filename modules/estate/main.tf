@@ -13,6 +13,49 @@ resource "random_string" "suffix" {
   special = false
 }
 
+# ---------------------------------------------------------------------------
+# Per-instance size and zone
+# ---------------------------------------------------------------------------
+
+locals {
+  infra_keys = ["ansible_control", "bastion", "windows_bastion"]
+
+  # Zone per instance: the host's own zone, then vm_zones, then a stable pick
+  # from availability_zones by a hash of the instance name (so adding or
+  # removing an instance never moves another), else no zone.
+  auto_zone = {
+    for k in concat(keys(var.linux_hosts), keys(var.windows_hosts), local.infra_keys) : k => (
+      length(var.availability_zones) == 0 ? null :
+      var.availability_zones[parseint(substr(md5(k), 0, 6), 16) % length(var.availability_zones)]
+    )
+  }
+  zone_for = {
+    for k, z in local.auto_zone : k => (
+      contains(keys(var.vm_zones), k) ? (var.vm_zones[k] == "" ? null : var.vm_zones[k]) : z
+    )
+  }
+
+  linux_hosts = {
+    for k, h in var.linux_hosts : k => merge(h, {
+      size = coalesce(h.size, lookup(var.vm_sizes, k, null), var.vm_size)
+      zone = h.zone != null ? h.zone : local.zone_for[k]
+    })
+  }
+  windows_hosts = {
+    for k, h in var.windows_hosts : k => merge(h, {
+      size = coalesce(h.size, lookup(var.vm_sizes, k, null), var.vm_size)
+      zone = h.zone != null ? h.zone : local.zone_for[k]
+    })
+  }
+
+  infra = {
+    for k in local.infra_keys : k => {
+      size = lookup(var.vm_sizes, k, var.vm_size)
+      zone = local.zone_for[k]
+    }
+  }
+}
+
 module "naming" {
   source = "../naming"
 
@@ -105,7 +148,8 @@ module "ansible_control" {
   tags                = module.naming.tags
 
   subnet_id                    = module.network.management_subnet_id
-  size                         = var.vm_size
+  size                         = local.infra.ansible_control.size
+  zone                         = local.infra.ansible_control.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
@@ -118,9 +162,9 @@ module "ansible_control" {
   key_vault_name           = module.secrets.key_vault_name
   secret_name              = module.secrets.secret_name
   estate                   = module.naming.environment
-  alert_webhook_url        = var.alert_webhook_url
   control_repo_url         = var.control_repo_url
   control_repo_branch      = var.control_repo_branch
+  reconverge_minutes       = var.reconverge_minutes
 
   depends_on = [module.secrets, module.identity, module.network]
 }
@@ -141,7 +185,7 @@ module "linux" {
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
 
-  hosts = var.linux_hosts
+  hosts = local.linux_hosts
 
   depends_on = [module.network]
 }
@@ -167,7 +211,7 @@ module "windows" {
   admin_username = var.windows_admin_username
   admin_password = var.windows_admin_password
 
-  hosts = var.windows_hosts
+  hosts = local.windows_hosts
 
   depends_on = [module.network]
 }
@@ -185,7 +229,8 @@ module "bastion" {
   subnet_id                    = module.network.public_subnet_id
   bastion_allowed_cidrs        = var.bastion_allowed_cidrs
   ssh_public_key               = module.keypair.public_key_openssh
-  size                         = var.vm_size
+  size                         = local.infra.bastion.size
+  zone                         = local.infra.bastion.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
@@ -208,7 +253,8 @@ module "bastion_windows" {
   bastion_allowed_cidrs        = var.bastion_allowed_cidrs
   admin_username               = var.windows_admin_username
   admin_password               = var.windows_admin_password
-  size                         = var.vm_size
+  size                         = local.infra.windows_bastion.size
+  zone                         = local.infra.windows_bastion.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
@@ -239,6 +285,19 @@ check "dns_zone_vs_ad_forest" {
       length([for h in values(var.windows_hosts) : h if h.role == "dc"]) > 0
     )
     error_message = "private_dns_zone_name equals the AD forest name (${var.ad_domain_name}) and this estate has a dc. Use a different zone name, or none, so the domain controllers stay authoritative."
+  }
+}
+
+# A key in vm_sizes or vm_zones that names no instance is almost always a typo
+# (it would silently fall back to the default). Warn rather than fail, so a
+# shared tfvars can still list instances another deployment does not build.
+check "vm_sizes_and_zones_keys" {
+  assert {
+    condition = length(setsubtract(
+      setunion(keys(var.vm_sizes), keys(var.vm_zones)),
+      setunion(keys(var.linux_hosts), keys(var.windows_hosts), local.infra_keys),
+    )) == 0
+    error_message = "vm_sizes / vm_zones contain keys that match no instance: ${join(", ", setsubtract(setunion(keys(var.vm_sizes), keys(var.vm_zones)), setunion(keys(var.linux_hosts), keys(var.windows_hosts), local.infra_keys)))}. Valid keys: ${join(", ", concat(sort(keys(var.linux_hosts)), sort(keys(var.windows_hosts)), local.infra_keys))}."
   }
 }
 

@@ -21,16 +21,27 @@ variable "location" {
   default     = "centralindia"
 }
 
-variable "prefix" {
-  description = "Naming prefix."
+variable "name_prefix" {
+  description = "Short prefix at the front of every resource name (e.g. zms-webapp-web-ab12c). 2-10 lowercase letters or digits, starting with a letter. Changing it renames, and so replaces, everything."
   type        = string
   default     = "zms"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9]{1,9}$", var.name_prefix))
+    error_message = "name_prefix must be 2-10 lowercase letters or digits and start with a letter."
+  }
 }
 
 variable "environment" {
   description = "Estate name: Environment tag and env_<value> Ansible group."
   type        = string
   default     = "webapp"
+}
+
+variable "project" {
+  description = "Project tag."
+  type        = string
+  default     = "zms-azure-lab"
 }
 
 variable "owner" {
@@ -52,9 +63,14 @@ variable "tags" {
 }
 
 variable "vnet_cidr" {
-  description = "VNet address space (same as the AWS deployment)."
+  description = "VNet address space. Tier subnets are cut from it with subnet_newbits (8: /16 -> /24) at offsets 0, 10, 20, 30."
   type        = string
   default     = "10.191.0.0/16"
+
+  validation {
+    condition     = can(cidrhost(var.vnet_cidr, 0)) && tonumber(split("/", var.vnet_cidr)[1]) <= 22
+    error_message = "vnet_cidr must be a valid IPv4 CIDR no smaller than /22."
+  }
 }
 
 variable "bastion_allowed_cidrs" {
@@ -67,10 +83,39 @@ variable "bastion_allowed_cidrs" {
   }
 }
 
+variable "bastion_type" {
+  description = "Which bastion to build in the public subnet: linux (SSH), windows (RDP), both, or none (reach VMs with serial console and Run Command only)."
+  type        = string
+  default     = "linux"
+
+  validation {
+    condition     = contains(["linux", "windows", "both", "none"], var.bastion_type)
+    error_message = "bastion_type must be linux, windows, both or none."
+  }
+}
+
 variable "vm_size" {
-  description = "Default VM size. Must support encryption at host and Trusted Launch."
+  description = "Default VM size for every instance vm_sizes does not set. Must support encryption at host and Trusted Launch in the region."
   type        = string
   default     = "Standard_B2s_v2"
+}
+
+variable "vm_sizes" {
+  description = "Per-instance VM sizes. Keys: web, middleware, db, client, ansible_control, bastion, windows_bastion. Unlisted instances use vm_size. Resizing restarts the VM in place."
+  type        = map(string)
+  default     = {}
+}
+
+variable "availability_zones" {
+  description = "Zones to spread VMs over, e.g. [\"1\", \"2\", \"3\"]. Empty = no zone pinning (the default). Each instance's zone is picked by a hash of its name, so adding an instance never moves another. Changing a VM's zone REPLACES it."
+  type        = list(string)
+  default     = []
+}
+
+variable "vm_zones" {
+  description = "Per-instance zone override, same keys as vm_sizes. Value \"1\", \"2\", \"3\", or \"\" for no zone."
+  type        = map(string)
+  default     = {}
 }
 
 variable "control_repo_url" {
@@ -85,11 +130,10 @@ variable "control_repo_branch" {
   default     = "main"
 }
 
-variable "alert_webhook_url" {
-  description = "Failure-alert webhook (ANSIBLE_ALERT_WEBHOOK_URL). Empty = off."
-  type        = string
-  default     = ""
-  sensitive   = true
+variable "reconverge_minutes" {
+  description = "How often the control node converges the estate (15-1440). The repo refresh runs at half of it. Changing it rebuilds the control node."
+  type        = number
+  default     = 60
 }
 
 variable "windows_admin_username" {

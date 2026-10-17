@@ -1,18 +1,144 @@
-# Copy to terraform.tfvars (non-secret settings; may be committed).
-# Passwords go in secrets.auto.tfvars (git-ignored):
-#   windows_admin_password  = "..."
-#   dsrm_password           = "..."
-#   domain_join_username    = "..."
-#   domain_join_password    = "..."
-#   mysql_root_password     = "..."
-#   servicedesk_db_password = "..."
-#   samba_password          = "..."
-#   zms_app_db_password     = "..."
+# =============================================================================
+# deployments/web-app : terraform.tfvars.example
+#
+# The three-tier Service Desk: 4 Ubuntu VMs (web, middleware, db,
+# client), a bastion and the Ansible control node.
+#
+# Copy to terraform.tfvars (git-ignored) and edit. Every setting is shown with
+# its default value, so the file documents the whole deployment; delete any
+# line you do not want to pin. Only bastion_allowed_cidrs is required.
+#
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
+#   windows_admin_password  = "..."   # required by Terraform (secret key winrm_password)
+#   mysql_root_password     = "..."   # Oracle MySQL root on the db host
+#   servicedesk_db_password = "..."   # Service Desk app account (falls back to root)
+# =============================================================================
 
-# subscription_id     = "00000000-0000-0000-0000-000000000000"
-location              = "centralindia"
-bastion_allowed_cidrs = ["203.0.113.10/32"] # replace with your public IP
-# control_repo_url    = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"   # the default; "" = no automation
+# -----------------------------------------------------------------------------
+# 1. Azure subscription and region
+# -----------------------------------------------------------------------------
 
-# The committed AWS tfvars used the AD domain name for this zone.
-private_dns_zone_name = "alcor.co.in"
+# Null (commented out) uses ARM_SUBSCRIPTION_ID, then the az CLI default.
+# subscription_id = "00000000-0000-0000-0000-000000000000"
+
+location = "centralindia"
+
+# -----------------------------------------------------------------------------
+# 2. Naming and tags
+#
+# Resource names are <name_prefix>-<environment>-<component>-<random suffix>,
+# e.g. zms-webapp-web-ab12c. Changing name_prefix or environment renames,
+# and therefore REPLACES, every resource.
+#
+# Every resource is tagged Environment, Project, Owner, CostCenter and
+# ManagedBy=Terraform, plus anything in tags. Ansible depends on Environment
+# (group env_<value>) and ManagedBy (inventory filter); custom tags cannot
+# override ManagedBy, and the VM contract tags (OS, Distro, Role, ...) are
+# set per VM and always win.
+# -----------------------------------------------------------------------------
+
+name_prefix = "zms"      # 2-10 lowercase letters/digits, starts with a letter
+environment = "webapp"   # 2-12 lowercase letters/digits; the Environment tag
+project     = "zms-azure-lab"
+owner       = ""
+cost_center = ""
+
+tags = {
+  # Course    = "ZMS Microsegmentation"
+  # ExpiresOn = "2026-12-31"
+}
+
+# -----------------------------------------------------------------------------
+# 3. Network
+# -----------------------------------------------------------------------------
+
+vnet_cidr = "10.191.0.0/16"   # tier subnets /24 at offsets .0, .10, .20, .30
+
+# Azure Private DNS zone, auto-registering every VM. "" creates none.
+private_dns_zone_name = "webapp.internal.local"
+
+# REQUIRED. Public source addresses allowed to reach the bastion (SSH 22 /
+# RDP 3389). Use your own public IP as a /32.
+bastion_allowed_cidrs = ["203.0.113.10/32"]
+
+# -----------------------------------------------------------------------------
+# 4. Bastion
+#
+#   "linux"   Ubuntu SSH jump host (connection-details.txt has a ProxyCommand)
+#   "windows" Windows Server RDP jump host (admin: windows_admin_username)
+#   "both"    one of each
+#   "none"    no public entry point; use serial console or az vm run-command
+# -----------------------------------------------------------------------------
+
+bastion_type = "linux"
+
+# -----------------------------------------------------------------------------
+# 5. Instance types
+#
+# vm_size is the default for anything not listed in vm_sizes. vm_sizes lists
+# every instance this deployment can build; instances that are not built
+# (e.g. windows_bastion with bastion_type = "linux") are simply ignored.
+# A key that matches no instance triggers a warning at plan time.
+#
+# Every size must support encryption at host and Trusted Launch in the region
+# (see the az vm list-skus check in the README). Resizing is an in-place update
+# that restarts the VM. Run `terraform plan` and check the `instances` output.
+#
+# Suggested lab sizes (Central India pay-as-you-go, Linux, Oct 2026):
+#   Standard_B2s_v2    2 vCPU 8 GiB  burstable Intel   current default
+#   Standard_B2as_v2   2 vCPU 8 GiB  burstable AMD     ~45% cheaper
+#   Standard_B2als_v2  2 vCPU 4 GiB  burstable AMD     ~73% cheaper
+#   Standard_B2ats_v2  2 vCPU 1 GiB  burstable AMD     Linux bastion only
+#   Standard_D2as_v5   2 vCPU 8 GiB  non-burstable AMD good for the control node
+# AMD (as/als/ats) sizes draw on a different vCPU quota from Intel B-series.
+# -----------------------------------------------------------------------------
+
+vm_size = "Standard_B2s_v2"
+
+vm_sizes = {
+  ansible_control = "Standard_B2s_v2"   # suggested: Standard_D2as_v5
+  bastion         = "Standard_B2s_v2"   # Linux; suggested: Standard_B2ats_v2
+  windows_bastion = "Standard_B2s_v2"   # suggested: Standard_B2als_v2 (min 4 GiB)
+  web             = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+  middleware      = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+  db              = "Standard_B2s_v2"   # Oracle MySQL; suggested: Standard_B2als_v2
+  client          = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+}
+
+# -----------------------------------------------------------------------------
+# 6. Availability zones
+#
+# Empty = no zone pinning (Azure places each VM). To spread VMs, list zones:
+#   availability_zones = ["1", "2", "3"]
+# Each instance then gets a zone chosen by a hash of its name, so adding an
+# instance never moves another. vm_zones overrides that per instance (same
+# keys as vm_sizes); "" forces no zone for that instance.
+#
+# Changing a VM's zone REPLACES the VM. Check the size is offered in every
+# zone you list:  az vm list-skus -l <region> --size <size> --zone -o table
+# -----------------------------------------------------------------------------
+
+availability_zones = []
+
+vm_zones = {
+  # ansible_control = "1"
+  # bastion         = ""
+  # web             = ""
+  # middleware      = ""
+  # db              = ""
+  # client          = ""
+}
+
+# -----------------------------------------------------------------------------
+# 7. Ansible control node
+#
+# The control node clones control_repo_url and converges the estate on a
+# timer. reconverge_minutes sets that interval (15-1440); the repo refresh and
+# self-check run at half of it (minimum 5). The defaults match the Ansible
+# repo's own timers (60 / 30). These values are baked into the control node's
+# cloud-init: changing any of them REBUILDS the control node (nothing else).
+# -----------------------------------------------------------------------------
+
+control_repo_url    = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"   # "" = no automation
+control_repo_branch = "main"
+reconverge_minutes  = 60

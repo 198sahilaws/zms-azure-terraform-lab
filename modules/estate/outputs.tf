@@ -120,3 +120,14 @@ output "connection_details" {
   description = "Also written to connection-details.txt in the deployment directory."
   value       = local.connection_details
 }
+
+output "instances" {
+  description = "Every VM this estate builds, with its resolved size and zone (null = no zone)."
+  value = merge(
+    { for k, h in local.linux_hosts : k => { os = "linux", size = h.size, zone = h.zone } },
+    { for k, h in local.windows_hosts : k => { os = "windows", size = h.size, zone = h.zone } },
+    var.enable_ansible_control ? { ansible_control = { os = "linux", size = local.infra.ansible_control.size, zone = local.infra.ansible_control.zone } } : {},
+    var.create_linux_bastion ? { bastion = { os = "linux", size = local.infra.bastion.size, zone = local.infra.bastion.zone } } : {},
+    var.create_windows_bastion ? { windows_bastion = { os = "windows", size = local.infra.windows_bastion.size, zone = local.infra.windows_bastion.zone } } : {},
+  )
+}

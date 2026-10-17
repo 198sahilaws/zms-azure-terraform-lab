@@ -103,9 +103,47 @@ variable "ad_domain_name" {
 # ---------------------------------------------------------------------------
 
 variable "vm_size" {
-  description = "Default size for every VM. Must support encryption at host and Trusted Launch."
+  description = "Default size for every VM that vm_sizes (and a host's own size) does not set. Must support encryption at host and Trusted Launch."
   type        = string
   default     = "Standard_B2s_v2"
+}
+
+variable "vm_sizes" {
+  description = <<-EOT
+    Per-instance VM sizes, keyed by instance name: a linux_hosts or
+    windows_hosts key, or ansible_control, bastion, windows_bastion. Anything
+    not listed uses vm_size. A size set on the host itself (linux_hosts[k].size)
+    wins over this map. Resizing is an in-place update (the VM restarts).
+  EOT
+  type        = map(string)
+  default     = {}
+}
+
+variable "availability_zones" {
+  description = <<-EOT
+    Zones to spread VMs over, e.g. ["1", "2", "3"]. Empty (default) pins no
+    VM to a zone. Each instance's zone is picked from this list by a hash of
+    its name, so adding or removing an instance never moves another one.
+    vm_zones overrides the pick per instance. Changing a VM's zone REPLACES it.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for z in var.availability_zones : contains(["1", "2", "3"], z)])
+    error_message = "availability_zones entries must be \"1\", \"2\" or \"3\"."
+  }
+}
+
+variable "vm_zones" {
+  description = "Per-instance zone override, keyed like vm_sizes. \"\" means no zone for that instance. A zone set on the host itself (linux_hosts[k].zone) wins."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for z in values(var.vm_zones) : contains(["", "1", "2", "3"], z)])
+    error_message = "vm_zones values must be \"1\", \"2\", \"3\" or \"\" (no zone)."
+  }
 }
 
 variable "os_disk_storage_account_type" {
@@ -197,11 +235,10 @@ variable "control_repo_branch" {
   default     = "main"
 }
 
-variable "alert_webhook_url" {
-  description = "Failure-alert webhook written to estate.env (ANSIBLE_ALERT_WEBHOOK_URL)."
-  type        = string
-  default     = ""
-  sensitive   = true
+variable "reconverge_minutes" {
+  description = "Estate converge interval on the control node; the repo refresh runs at half of it (see modules/ansible-control). Changing it rebuilds the control node."
+  type        = number
+  default     = 60
 }
 
 # ---------------------------------------------------------------------------

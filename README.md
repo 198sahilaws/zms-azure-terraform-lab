@@ -44,10 +44,31 @@ Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full conve
 
 | Deployment | Environment | VNet | Builds | Private DNS zone |
 | --- | --- | --- | --- | --- |
-| `deployments/adds` | `adds` | 10.192.0.0/16 | 5 Windows (dc, adc, rodc, client, fileshare), Windows bastion, control node: 7 VMs | none (the DCs own `alcor.co.in`) |
+| `deployments/adds` | `adds` | 10.192.0.0/16 | 5 Windows (dc, adc, rodc, client, fileshare), Windows bastion (default `bastion_type`), control node: 7 VMs | none (the DCs own `alcor.co.in`) |
 | `deployments/web-app` | `webapp` | 10.191.0.0/16 | 4 Ubuntu (web, middleware, db, client), Linux bastion, control node: 6 VMs | `webapp.internal.local` (tfvars example: `alcor.co.in`, as committed on AWS) |
 | `deployments/custom` | `dev` | 10.0.0.0/16 | Every estate input exposed. Defaults: 2 Ubuntu (web, db), 2 Windows (dc, client), Linux bastion, control node: 6 VMs | `internal.example.local` |
 | `deployments/multi-environment-ring-fencing` | `ringfence` | 10.90.0.0/16 | 3 rings (prod, uat, dev) x 4 Ubuntu tiers (web, middleware, db, client), shared Linux bastion, control node: 14 VMs | `ringfence.internal.local` (tfvars example: `alcor.co.in`) |
+
+### Configuring a deployment
+
+Each deployment's `terraform.tfvars.example` lists every setting with its default, in the same sections:
+
+| Section | Variables |
+| --- | --- |
+| 1. Azure | `subscription_id`, `location` |
+| 2. Naming and tags | `name_prefix`, `environment`, `project`, `owner`, `cost_center`, `tags` (custom; `ManagedBy` and the VM contract tags cannot be overridden) |
+| 3. Network | `vnet_cidr`, `bastion_allowed_cidrs` (required), `private_dns_zone_name` (not `adds`) |
+| 4. Bastion | `bastion_type`: `linux`, `windows`, `both` or `none` |
+| 5. Instance types | `vm_size` (default), `vm_sizes` (per instance: host keys plus `ansible_control`, `bastion`, `windows_bastion`; in the ring fence also a tier key such as `web`) |
+| 6. Availability zones | `availability_zones` (empty = none), `vm_zones` (per-instance override, `""` = no zone) |
+| 7. Control node | `control_repo_url`, `control_repo_branch`, `reconverge_minutes` |
+| 8+. Deployment-specific | `custom`: `linux_hosts`, `windows_hosts` and advanced settings; ring fence: `environments`, `tier_os`, `blocked_egress_rings` |
+
+Passwords go in `secrets.auto.tfvars`; the header of each example lists the ones that deployment uses. `terraform plan` shows the resolved size and zone of every VM in the `instances` output.
+
+What forces a rebuild: changing `name_prefix` or `environment` (every resource), a VM's zone (that VM), and `control_repo_url`, `control_repo_branch` or `reconverge_minutes` (the control node only). Size changes are in place with a restart.
+
+`reconverge_minutes` sets the estate converge interval (`ansible-estate.timer`); the repo refresh (`ansible-bootstrap.timer`) runs at half of it, minimum 5. Cloud-init writes both as systemd drop-ins (`/etc/systemd/system/ansible-*.timer.d/10-terraform-cadence.conf`), so the Ansible repo's unit files stay unchanged. The value is also in `estate.env` as `ANSIBLE_RECONVERGE_MINUTES`.
 
 Each deployment writes `connection-details.txt` (SSH/RDP/serial-console commands, no secrets) next to its state. The ring-fence deployment also writes `verify-ring-fence.sh`; `terraform output -raw verify_ring_fence` runs it from the control node (expect every host OPEN) and from each ring's web host (expect own ring OPEN, other rings BLOCKED), and it exits non-zero on any mismatch.
 
@@ -55,7 +76,7 @@ Each deployment writes `connection-details.txt` (SSH/RDP/serial-console commands
 
 ```powershell
 cd deployments\web-app
-Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs (control_repo_url defaults to the ZMS Azure Ansible repo)
+Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs; review sections 2-7
 Set-Content secrets.auto.tfvars 'windows_admin_password = "..."'   # plus the other passwords this deployment needs
 terraform init
 terraform apply
@@ -116,7 +137,7 @@ The first apply pauses for 60 seconds after granting you Key Vault Secrets Offic
 - **identity** replaces `deployment` and the control node's IAM role with user-assigned identities, created before any VM so role assignments propagate before first boot.
 - **network** builds one subnet per tier instead of one per AZ per tier, on the same `cidrsubnet` offsets (0, 10, 20, 30). No internet gateway, route tables or VPC endpoints: one NAT Gateway serves every subnet, and every subnet has default outbound access disabled. Every NSG keeps Azure's default `AllowVnetInBound`, which is the Azure form of the flat AWS workload security group; the only custom rule admits tcp/22 and tcp/3389 from `bastion_allowed_cidrs` to the public subnet. Subnets cannot carry tags in Azure, so the `Tier` tag is on each subnet's NSG.
 - **compute-linux** replaces compute-ubuntu, -rhel, -sles and -amazonlinux. Hosts are a map keyed by a stable host key, so adding or removing one never replaces another. Contract tags (`OS=linux`, `Distro`, `OSVersion` on RHEL/SLES only, `Role`) are applied last and cannot be overridden. `admin_username` per distro (`ubuntu`, `ec2-user`, `ec2-user`) matches the Ansible `distro_*.yml` files. No per-VM NSG and no `trusted_cidrs`: the flat model and the ring fence both live in subnet NSGs. No SSM user-data, no IMDSv2 block, no `ignore_changes = [ami]`.
-- **ansible-control** keeps the AWS cloud-init design (no `packages:` block, five files, self-disabling retry timer, Ansible from the PPA). `estate.env` now carries `AZURE_LOCATION`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID`, `ANSIBLE_AZURE_AUTH_SOURCE=msi`, `ANSIBLE_RESOURCE_GROUP`, `ANSIBLE_KEYVAULT_NAME`, `ANSIBLE_SECRET_NAME`, `ANSIBLE_ESTATE`, `ANSIBLE_ALERT_WEBHOOK_URL` and `CONTROL_REPO_DIR`. The bootstrap installs `azure.azcollection`'s Python requirements with `--break-system-packages`. The node is tagged `Role=ansible-control` and `OS=linux`, so it joins `os_linux` and `site.yml`'s Linux baseline converges it too; it has no `Distro` tag, so `ansible_user` falls through to the `ubuntu` user that runs the units.
+- **ansible-control** keeps the AWS cloud-init design (no `packages:` block, five files, self-disabling retry timer, Ansible from the PPA). `estate.env` now carries `AZURE_LOCATION`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID`, `ANSIBLE_AZURE_AUTH_SOURCE=msi`, `ANSIBLE_RESOURCE_GROUP`, `ANSIBLE_KEYVAULT_NAME`, `ANSIBLE_SECRET_NAME`, `ANSIBLE_ESTATE`, `ANSIBLE_RECONVERGE_MINUTES` and `CONTROL_REPO_DIR` (no failure-alert webhook: alerting was removed by design). The bootstrap installs `azure.azcollection`'s Python requirements with `--break-system-packages`. The node is tagged `Role=ansible-control` and `OS=linux`, so it joins `os_linux` and `site.yml`'s Linux baseline converges it too; it has no `Distro` tag, so its `ansible_user` (`ubuntu`) comes from the Ansible repo's `group_vars/role_ansible_control.yml`.
 - **compute-windows** keys hosts by a host key of at most 8 characters; the computer name is `<prefix>-<key>` (at most 15). The AWS "first entry must be dc" rule becomes "exactly one dc, at most one adc and one rodc". dc, adc and rodc always get static IPs (default host numbers .10, .11, .12). The admin account comes from `admin_username`/`admin_password` (changing the password rebuilds the VMs, including the DCs). `winrm-bootstrap.ps1` runs through Run Command: same steps as the AWS user-data minus SSM, transcript at `C:\Windows\Temp\winrm-bootstrap.log`, and a non-zero exit code when no 5986 listener exists. Editing the script re-runs it without rebuilding VMs. Windows Update is off (`patch_mode = Manual`).
 - **bastion** and **bastion-windows** each get a Standard static public IP and a NIC NSG for their one port (22 or 3389) from `bastion_allowed_cidrs`. Tags as on AWS: Linux `Role=bastion` with no `OS` tag, Windows `OS=bastion`, `Role=bastion`. No user-data: Azure creates the admin account and enables RDP itself.
 - **dns** creates the Azure Private DNS zone with auto-registration on the VNet link (VMs register under their computer name), so the AWS per-host A records go. It adds one alias A record per host key (for example `web.<zone>`). The estate warns if the zone name equals the AD forest name while a dc exists.

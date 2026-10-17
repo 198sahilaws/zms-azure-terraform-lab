@@ -72,6 +72,7 @@ resource "azurerm_linux_virtual_machine" "this" {
   location            = var.location
   resource_group_name = var.resource_group_name
   size                = var.size
+  zone                = var.zone
 
   network_interface_ids = [azurerm_network_interface.this.id]
 

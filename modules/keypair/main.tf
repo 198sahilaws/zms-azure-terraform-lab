@@ -30,20 +30,55 @@ resource "local_sensitive_file" "private_key" {
 }
 
 # file_permission is ignored on Windows, and OpenSSH on Windows refuses a key
-# that other users can read. icacls removes inherited ACEs and grants read to
-# the current user only. Non-fatal on purpose: icacls and chmod both fail on
-# OneDrive, Google Drive, SMB and FAT volumes, and that does not matter because
-# the control node reads the key from Key Vault, never from this file.
+# that other users can read. icacls removes inherited ACEs and grants the
+# current user Read and Delete, nothing else. Non-fatal on purpose: icacls and
+# chmod both fail on OneDrive, Google Drive, SMB and FAT volumes, and that does
+# not matter because the control node reads the key from Key Vault, never from
+# this file.
+#
+# WHY DELETE, AND WHY THE DESTROY STEP. This used to grant (R) only. Windows
+# then lets you delete the file only if the FOLDER grants "delete subfolders
+# and files", which a folder inheriting the usual Modify rights from a drive
+# root (D:\projects\...) does not. The local provider's destroy ignores the
+# error from removing the file, so `terraform destroy` reported success and
+# left the .pem behind, one per apply (each carries that apply's suffix).
+# OpenSSH only checks WHO holds rights on the key, not which rights, so (R,D)
+# for the owner is as acceptable to it as (R).
+#
+# The destroy-time step also cleans up keys written by the old (R)-only
+# version: the file's owner can always rewrite its ACL, so it re-grants Full
+# Control and then deletes. A destroy provisioner may only read `self`, so the
+# path and OS are carried in `input`. State written by the old version has no
+# `input`; run `terraform apply` once (an in-place update of this resource)
+# before the next destroy, or that one key is left for you to delete by hand.
 resource "terraform_data" "restrict_key_permissions" {
   count = var.write_private_key_file ? 1 : 0
 
   triggers_replace = [local_sensitive_file.private_key[0].id]
 
+  input = {
+    path    = local.is_windows ? replace(abspath(local.key_path), "/", "\\") : abspath(local.key_path)
+    windows = local.is_windows
+  }
+
   provisioner "local-exec" {
     interpreter = local.is_windows ? ["PowerShell", "-NoProfile", "-NonInteractive", "-Command"] : ["/bin/sh", "-c"]
     command = (local.is_windows
-      ? "icacls '${replace(abspath(local.key_path), "/", "\\")}' /inheritance:r /grant:r \"$${env:USERNAME}:(R)\""
+      ? "icacls '${replace(abspath(local.key_path), "/", "\\")}' /inheritance:r /grant:r \"$${env:USERNAME}:(R,D)\""
       : "chmod 600 '${abspath(local.key_path)}'"
+    )
+    on_failure = continue
+  }
+
+  provisioner "local-exec" {
+    when        = destroy
+    interpreter = try(self.input.windows, false) ? ["PowerShell", "-NoProfile", "-NonInteractive", "-Command"] : ["/bin/sh", "-c"]
+    command = (try(self.input.path, "") == ""
+      ? "echo keypair: no key path in state, nothing to remove"
+      : (try(self.input.windows, false)
+        ? "$p = '${try(self.input.path, "")}'; if (Test-Path -LiteralPath $p) { icacls $p /grant:r \"$${env:USERNAME}:(F)\" | Out-Null; Remove-Item -LiteralPath $p -Force }"
+        : "rm -f '${try(self.input.path, "")}'"
+      )
     )
     on_failure = continue
   }

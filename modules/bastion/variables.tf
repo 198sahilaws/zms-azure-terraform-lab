@@ -90,3 +90,14 @@ variable "trusted_launch" {
   type        = bool
   default     = true
 }
+
+variable "zone" {
+  description = "Availability zone (\"1\", \"2\" or \"3\"). Null places the VM with no zone pinning. Changing it replaces the VM."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.zone == null || contains(["1", "2", "3"], coalesce(var.zone, "x"))
+    error_message = "zone must be \"1\", \"2\", \"3\" or null."
+  }
+}

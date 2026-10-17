@@ -63,3 +63,12 @@ output "verify_ring_fence" {
     [for env in var.environments : "az vm run-command invoke -g ${module.estate.resource_group_name} -n ${module.estate.ring_vm_names["${env}-web"]} --command-id RunShellScript --scripts '@verify-ring-fence.sh' --query \"value[0].message\" -o tsv"]
   ))
 }
+
+output "instances" {
+  description = "Every VM with its resolved size and zone. Check it in terraform plan before applying a size or zone change."
+  value       = module.estate.instances
+}
+
+output "windows_bastion_public_ip" {
+  value = module.estate.windows_bastion_public_ip
+}

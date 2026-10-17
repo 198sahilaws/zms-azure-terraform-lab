@@ -115,18 +115,6 @@ variable "estate" {
   type        = string
 }
 
-variable "alert_webhook_url" {
-  description = "-> ANSIBLE_ALERT_WEBHOOK_URL, the successor to ANSIBLE_ALERT_SNS_TOPIC_ARN (which AWS read but never wrote). Empty leaves failure alerting off until the Ansible notify script is ported."
-  type        = string
-  default     = ""
-  sensitive   = true
-
-  validation {
-    condition     = !strcontains(var.alert_webhook_url, "'") && !strcontains(var.alert_webhook_url, "\n")
-    error_message = "alert_webhook_url must not contain quotes or newlines."
-  }
-}
-
 variable "control_repo_url" {
   description = "Git URL of the Ansible repo. Empty is a supported no-automation state: the bootstrap exits cleanly and disables its timer."
   type        = string
@@ -146,5 +134,35 @@ variable "control_repo_branch" {
   validation {
     condition     = can(regex("^[A-Za-z0-9._/-]+$", var.control_repo_branch))
     error_message = "control_repo_branch may contain only letters, digits, dot, underscore, slash and hyphen."
+  }
+}
+
+variable "zone" {
+  description = "Availability zone (\"1\", \"2\" or \"3\"). Null places the VM with no zone pinning. Changing it replaces the VM."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.zone == null || contains(["1", "2", "3"], coalesce(var.zone, "x"))
+    error_message = "zone must be \"1\", \"2\", \"3\" or null."
+  }
+}
+
+variable "reconverge_minutes" {
+  description = <<-EOT
+    How often the control node converges the estate (ansible-estate.timer,
+    OnUnitActiveSec). The repo refresh and self-converge (ansible-bootstrap.timer)
+    runs at half that interval, minimum 5 minutes, keeping the AWS ratio of two
+    bootstrap runs per estate run (60 -> 60/30, the Ansible repo's own defaults).
+    Applied as systemd drop-ins written by cloud-init, so the unit files in the
+    Ansible repo stay unchanged. On AWS this variable existed but was never
+    used. It is part of custom_data: changing it rebuilds the control node.
+  EOT
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.reconverge_minutes == floor(var.reconverge_minutes) && var.reconverge_minutes >= 15 && var.reconverge_minutes <= 1440
+    error_message = "reconverge_minutes must be a whole number from 15 to 1440."
   }
 }

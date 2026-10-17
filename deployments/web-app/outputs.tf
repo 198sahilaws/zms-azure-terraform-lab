@@ -61,3 +61,8 @@ output "verify_winrm_bootstrap" {
   description = "Run Command state and exit code per Windows host (expect Succeeded / 0)."
   value       = length(module.estate.windows_vm_names) == 0 ? null : join("; ", [for k, name in module.estate.windows_vm_names : "az vm run-command show -g ${module.estate.resource_group_name} --vm-name ${name} --run-command-name winrm-bootstrap --instance-view --query \"{vm:'${name}', state:instanceView.executionState, exit:instanceView.exitCode}\" -o tsv"])
 }
+
+output "instances" {
+  description = "Every VM with its resolved size and zone. Check it in terraform plan before applying a size or zone change."
+  value       = module.estate.instances
+}

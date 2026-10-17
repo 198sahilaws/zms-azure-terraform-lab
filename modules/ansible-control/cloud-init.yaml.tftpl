@@ -10,7 +10,8 @@
 # Changes from AWS: estate.env carries Azure keys; the SSM agent step and
 # python3-boto3 are gone; azure.azcollection's Python requirements are
 # installed; git runs with safe.directory so a retry after the chown works;
-# reconverge_minutes is dropped (it was never interpolated on AWS either).
+# reconverge_minutes is live: it sets the two timers' intervals through
+# systemd drop-ins (on AWS it was passed in but never interpolated).
 
 write_files:
   - path: /etc/apt/apt.conf.d/99zms-force-ipv4
@@ -35,8 +36,32 @@ write_files:
       ANSIBLE_KEYVAULT_NAME=${key_vault_name}
       ANSIBLE_SECRET_NAME=${secret_name}
       ANSIBLE_ESTATE=${estate}
-      ANSIBLE_ALERT_WEBHOOK_URL=${alert_webhook_url}
+      ANSIBLE_RECONVERGE_MINUTES=${estate_minutes}
       CONTROL_REPO_DIR=/opt/control-repo
+
+  # Cadence (reconverge_minutes). Drop-ins override the interval in the
+  # ansible-*.timer units the bootstrap copies from the Ansible repo, without
+  # editing those files; a later repo update cannot undo them. The empty
+  # assignment clears the unit's own OnUnitActiveSec before setting ours.
+  # They sit here before the units exist, which systemd allows: a drop-in
+  # applies whenever its unit is loaded. Boot offsets (2 and 10 min) are kept.
+  - path: /etc/systemd/system/ansible-estate.timer.d/10-terraform-cadence.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      # Written by Terraform (reconverge_minutes = ${estate_minutes}).
+      [Timer]
+      OnUnitActiveSec=
+      OnUnitActiveSec=${estate_minutes}min
+
+  - path: /etc/systemd/system/ansible-bootstrap.timer.d/10-terraform-cadence.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      # Written by Terraform (half of reconverge_minutes, minimum 5).
+      [Timer]
+      OnUnitActiveSec=
+      OnUnitActiveSec=${bootstrap_minutes}min
 
   - path: /usr/local/sbin/zms-control-bootstrap.sh
     owner: root:root

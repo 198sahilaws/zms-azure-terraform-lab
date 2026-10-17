@@ -8,8 +8,9 @@ module "estate" {
   source = "../../modules/estate"
 
   location    = var.location
-  prefix      = var.prefix
+  prefix      = var.name_prefix
   environment = var.environment
+  project     = var.project
   owner       = var.owner
   cost_center = var.cost_center
   tags        = var.tags
@@ -17,10 +18,13 @@ module "estate" {
   vnet_cidr             = var.vnet_cidr
   bastion_allowed_cidrs = var.bastion_allowed_cidrs
   vm_size               = var.vm_size
+  vm_sizes              = var.vm_sizes
+  availability_zones    = var.availability_zones
+  vm_zones              = var.vm_zones
 
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch
-  alert_webhook_url   = var.alert_webhook_url
+  reconverge_minutes  = var.reconverge_minutes
 
   windows_admin_username  = var.windows_admin_username
   windows_admin_password  = var.windows_admin_password
@@ -34,8 +38,8 @@ module "estate" {
 
   linux_hosts            = var.linux_hosts
   windows_hosts          = var.windows_hosts
-  create_linux_bastion   = var.create_linux_bastion
-  create_windows_bastion = var.create_windows_bastion
+  create_linux_bastion   = contains(["linux", "both"], var.bastion_type)
+  create_windows_bastion = contains(["windows", "both"], var.bastion_type)
   enable_ansible_control = var.enable_ansible_control
 
   private_dns_zone_name = var.private_dns_zone_name

@@ -108,7 +108,8 @@ module "ansible_control" {
   tags                = merge(module.naming.tags, { AppEnv = "shared" })
 
   subnet_id                    = module.network.management_subnet_id
-  size                         = var.vm_size
+  size                         = local.infra.ansible_control.size
+  zone                         = local.infra.ansible_control.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
@@ -121,9 +122,9 @@ module "ansible_control" {
   key_vault_name           = module.secrets.key_vault_name
   secret_name              = module.secrets.secret_name
   estate                   = module.naming.environment
-  alert_webhook_url        = var.alert_webhook_url
   control_repo_url         = var.control_repo_url
   control_repo_branch      = var.control_repo_branch
+  reconverge_minutes       = var.reconverge_minutes
 
   depends_on = [module.secrets, module.identity, module.network]
 }
@@ -140,9 +141,53 @@ locals {
         role       = tier
         subnet_id  = module.network.ring_tier_subnet_ids[env][tier]
         tags       = { AppEnv = env }
+        # Ring host key wins over the tier key, which applies in every ring.
+        size = coalesce(lookup(var.vm_sizes, "${env}-${tier}", null), lookup(var.vm_sizes, tier, null), var.vm_size)
+        zone = local.zone_for["${env}-${tier}"]
       }
     }
   ]...)
+
+  infra_keys = ["ansible_control", "bastion", "windows_bastion"]
+  ring_keys  = flatten([for env in var.environments : [for tier in module.network.tiers : { key = "${env}-${tier}", tier = tier }]])
+
+  # Zone per instance: vm_zones by ring-host key, then by tier, then a stable
+  # pick from availability_zones by a hash of the instance name, else none.
+  # The hash keeps every other VM in place when a ring is appended.
+  zone_for = merge(
+    {
+      for r in local.ring_keys : r.key => (
+        contains(keys(var.vm_zones), r.key) ? (var.vm_zones[r.key] == "" ? null : var.vm_zones[r.key]) :
+        contains(keys(var.vm_zones), r.tier) ? (var.vm_zones[r.tier] == "" ? null : var.vm_zones[r.tier]) :
+        length(var.availability_zones) == 0 ? null :
+        var.availability_zones[parseint(substr(md5(r.key), 0, 6), 16) % length(var.availability_zones)]
+      )
+    },
+    {
+      for k in local.infra_keys : k => (
+        contains(keys(var.vm_zones), k) ? (var.vm_zones[k] == "" ? null : var.vm_zones[k]) :
+        length(var.availability_zones) == 0 ? null :
+        var.availability_zones[parseint(substr(md5(k), 0, 6), 16) % length(var.availability_zones)]
+      )
+    },
+  )
+
+  infra = {
+    for k in local.infra_keys : k => {
+      size = lookup(var.vm_sizes, k, var.vm_size)
+      zone = local.zone_for[k]
+    }
+  }
+}
+
+check "vm_sizes_and_zones_keys" {
+  assert {
+    condition = length(setsubtract(
+      setunion(keys(var.vm_sizes), keys(var.vm_zones)),
+      setunion([for r in local.ring_keys : r.key], module.network.tiers, local.infra_keys),
+    )) == 0
+    error_message = "vm_sizes / vm_zones contain keys that match no instance or tier: ${join(", ", setsubtract(setunion(keys(var.vm_sizes), keys(var.vm_zones)), setunion([for r in local.ring_keys : r.key], module.network.tiers, local.infra_keys)))}."
+  }
 }
 
 module "rings" {
@@ -178,10 +223,36 @@ module "bastion" {
   subnet_id                    = module.network.public_subnet_id
   bastion_allowed_cidrs        = var.bastion_allowed_cidrs
   ssh_public_key               = module.keypair.public_key_openssh
-  size                         = var.vm_size
+  size                         = local.infra.bastion.size
+  zone                         = local.infra.bastion.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
   trusted_launch               = var.trusted_launch
+
+  depends_on = [module.network]
+}
+
+module "bastion_windows" {
+  source = "../bastion-windows"
+  count  = var.create_windows_bastion ? 1 : 0
+
+  base_name            = module.naming.base_name
+  suffix               = module.naming.suffix
+  computer_name_prefix = module.naming.computer_name_prefix
+  location             = azurerm_resource_group.this.location
+  resource_group_name  = azurerm_resource_group.this.name
+  tags                 = merge(module.naming.tags, { AppEnv = "shared" })
+
+  subnet_id                    = module.network.public_subnet_id
+  bastion_allowed_cidrs        = var.bastion_allowed_cidrs
+  admin_username               = var.windows_admin_username
+  admin_password               = var.windows_admin_password
+  size                         = local.infra.windows_bastion.size
+  zone                         = local.infra.windows_bastion.zone
+  os_disk_storage_account_type = var.os_disk_storage_account_type
+  encryption_at_host_enabled   = var.encryption_at_host_enabled
+  trusted_launch               = var.trusted_launch
+  patch_mode                   = var.windows_bastion_patch_mode
 
   depends_on = [module.network]
 }
@@ -212,7 +283,7 @@ locals {
     key_path       = join("", compact([module.keypair.private_key_path]))
     bastion_ip     = join("", compact([one(module.bastion[*].public_ip)]))
     bastion_user   = join("", compact([one(module.bastion[*].admin_username)]))
-    win_bastion_ip = ""
+    win_bastion_ip = join("", compact([one(module.bastion_windows[*].public_ip)]))
     windows_user   = var.windows_admin_username
     control_name   = join("", compact([one(module.ansible_control[*].vm_name)]))
     control_ip     = join("", compact([one(module.ansible_control[*].private_ip)]))

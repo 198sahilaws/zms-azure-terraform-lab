@@ -107,9 +107,41 @@ variable "dns_host_aliases" {
 # Compute
 
 variable "vm_size" {
-  description = "Default VM size."
+  description = "Default VM size for every instance vm_sizes does not set."
   type        = string
   default     = "Standard_B2s_v2"
+}
+
+variable "vm_sizes" {
+  description = <<-EOT
+    Per-instance VM sizes. Keys: a ring host ("prod-web"), a tier, applied in
+    every ring ("web"), or ansible_control, bastion, windows_bastion. The
+    ring-host key wins over the tier key; anything unlisted uses vm_size.
+  EOT
+  type        = map(string)
+  default     = {}
+}
+
+variable "availability_zones" {
+  description = "Zones to spread VMs over, e.g. [\"1\", \"2\", \"3\"]. Empty pins none. Picked per instance by a hash of its name; vm_zones overrides. Changing a VM's zone replaces it."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for z in var.availability_zones : contains(["1", "2", "3"], z)])
+    error_message = "availability_zones entries must be \"1\", \"2\" or \"3\"."
+  }
+}
+
+variable "vm_zones" {
+  description = "Per-instance zone override, keyed like vm_sizes (ring host, tier, or infra key). \"\" means no zone."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for z in values(var.vm_zones) : contains(["", "1", "2", "3"], z)])
+    error_message = "vm_zones values must be \"1\", \"2\", \"3\" or \"\" (no zone)."
+  }
 }
 
 variable "os_disk_storage_account_type" {
@@ -136,6 +168,18 @@ variable "create_linux_bastion" {
   default     = true
 }
 
+variable "create_windows_bastion" {
+  description = "Build a shared Windows RDP bastion in the public subnet. The shared /24s are trusted by every ring NSG, so it reaches all rings."
+  type        = bool
+  default     = false
+}
+
+variable "windows_bastion_patch_mode" {
+  description = "Patch mode for the Windows bastion."
+  type        = string
+  default     = "AutomaticByOS"
+}
+
 # Ansible control node
 
 variable "enable_ansible_control" {
@@ -156,11 +200,10 @@ variable "control_repo_branch" {
   default     = "main"
 }
 
-variable "alert_webhook_url" {
-  description = "Failure-alert webhook."
-  type        = string
-  default     = ""
-  sensitive   = true
+variable "reconverge_minutes" {
+  description = "Estate converge interval on the control node; the repo refresh runs at half of it. Changing it rebuilds the control node."
+  type        = number
+  default     = 60
 }
 
 # Credentials (the 10-key secret)

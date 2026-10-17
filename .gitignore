@@ -28,3 +28,5 @@ override.tf.json
 *_override.tf.json
 
 # Commit .terraform.lock.hcl (not ignored on purpose).
+terraform.tfvars
+*.tar

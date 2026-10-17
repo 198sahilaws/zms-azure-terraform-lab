@@ -31,6 +31,7 @@ resource "azurerm_linux_virtual_machine" "this" {
   location            = var.location
   resource_group_name = var.resource_group_name
   size                = var.size
+  zone                = var.zone
 
   network_interface_ids = [azurerm_network_interface.this.id]
 
@@ -76,9 +77,10 @@ resource "azurerm_linux_virtual_machine" "this" {
     key_vault_name      = var.key_vault_name
     secret_name         = var.secret_name
     estate              = var.estate
-    alert_webhook_url   = var.alert_webhook_url
     control_repo_url    = var.control_repo_url
     control_repo_branch = var.control_repo_branch
+    estate_minutes      = var.reconverge_minutes
+    bootstrap_minutes   = max(5, floor(var.reconverge_minutes / 2))
   }))
 
   boot_diagnostics {}
