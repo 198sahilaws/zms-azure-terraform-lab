@@ -55,7 +55,7 @@ Each deployment writes `connection-details.txt` (SSH/RDP/serial-console commands
 
 ```powershell
 cd deployments\web-app
-Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs and control_repo_url
+Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs (control_repo_url defaults to the ZMS Azure Ansible repo)
 Set-Content secrets.auto.tfvars 'windows_admin_password = "..."'   # plus the other passwords this deployment needs
 terraform init
 terraform apply

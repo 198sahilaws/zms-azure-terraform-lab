@@ -74,9 +74,9 @@ variable "vm_size" {
 }
 
 variable "control_repo_url" {
-  description = "Ansible repo URL for the control node. Empty = no automation."
+  description = "Ansible repo URL for the control node (the ZMS Azure Ansible repo by default). Set to \"\" for no automation."
   type        = string
-  default     = ""
+  default     = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"
 }
 
 variable "control_repo_branch" {

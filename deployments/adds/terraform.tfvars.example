@@ -12,7 +12,7 @@
 # subscription_id     = "00000000-0000-0000-0000-000000000000"
 location              = "centralindia"
 bastion_allowed_cidrs = ["203.0.113.10/32"] # replace with your public IP
-# control_repo_url    = "https://github.com/<owner>/<ansible repo>.git"
+# control_repo_url    = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"   # the default; "" = no automation
 
 # The AD plays assert dsrm_password is set, and adc/rodc/domain-join need the
 # domain_join_* pair: put all three in secrets.auto.tfvars.
