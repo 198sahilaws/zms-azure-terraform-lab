@@ -13,10 +13,9 @@ Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full conve
 | `modules/ansible-control`, `compute-linux` | Written (steps 4-5) |
 | `modules/compute-windows`, `bastion`, `bastion-windows` | Written (step 6) |
 | `modules/dns`, `estate`; `deployments/adds`, `web-app`, `custom` | Written (step 7) |
-| `examples/foundation` | Superseded by the deployments; keep it as a module test bed or delete it |
 | `modules/network-ringfence`, `estate-ringfenced`; `deployments/multi-environment-ring-fencing` | Written (step 9) |
 
-**Validation so far.** On 2026-10-16 every root (`examples/foundation` and the four deployments) passed `validate` and `fmt` under OpenTofu 1.10.7 with azurerm 5.5.0, built from the same provider source as Terraform's. The naming, subnet, ring address-plan, Windows, Linux and template logic was also evaluated with real inputs, and `verify-ring-fence.sh` was exercised against live sockets for its pass and fail paths. Nothing has run under HashiCorp Terraform or been applied yet.
+**Validation so far.** On 2026-10-16 the four deployments passed `validate` and `fmt` under OpenTofu 1.10.7 with azurerm 5.5.0, built from the same provider source as Terraform's. The naming, subnet, ring address-plan, Windows, Linux and template logic was also evaluated with real inputs, and `verify-ring-fence.sh` was exercised against live sockets for its pass and fail paths. Nothing has run under HashiCorp Terraform or been applied yet.
 
 ## Prerequisites
 
@@ -83,39 +82,6 @@ terraform apply
 Get-Content connection-details.txt
 Invoke-Expression (terraform output -raw verify_vms)
 Invoke-Expression (terraform output -raw verify_control_node)   # uses ..\..\scripts\verify-control-node.sh
-```
-
-## Running the step 2-6 checks (examples/foundation)
-
-```powershell
-cd examples\foundation
-Copy-Item terraform.tfvars.example terraform.tfvars
-Set-Content secrets.auto.tfvars 'windows_admin_password = "<at least 12 characters, 3 of: upper, lower, digit, symbol>"'
-terraform init
-terraform validate
-terraform apply
-
-# Step-2 gate
-Invoke-Expression (terraform output -raw verify_secret_keys)       # expect the 10 key names
-Invoke-Expression (terraform output -raw verify_role_assignments)  # expect Reader (RG) + Key Vault Secrets User (vault)
-
-# Step-3 gate
-terraform output subnet_cidrs                                      # expect 10.191.0.0/24, .10.0/24, .20.0/24, .30.0/24
-Invoke-Expression (terraform output -raw verify_subnets)           # expect defaultOutbound false, natGateway and nsg set on all 4
-
-# Step-4 gate (wait about 5 minutes after apply for cloud-init and the first bootstrap run)
-Invoke-Expression (terraform output -raw verify_vms)               # expect encAtHost True and TrustedLaunch on both VMs
-Invoke-Expression (terraform output -raw verify_control_node)      # expect PASS: tokens, the VM list with tags, 10 secret keys
-
-# Step 5: uncomment linux_hosts in terraform.tfvars, apply, re-run verify_vms
-# Step 6: uncomment windows_hosts and create_windows_bastion, apply, then:
-Invoke-Expression (terraform output -raw verify_winrm_bootstrap)   # expect Succeeded / 0 for every Windows host
-Invoke-Expression (terraform output -raw verify_control_node)      # WinRM section: expect OK and a ProductVersion per host
-terraform output bastion_ssh                                       # SSH into the Linux bastion
-
-# Rebuild check: destroy must purge the vault, and a fresh apply must succeed
-terraform destroy
-terraform apply
 ```
 
 The first apply pauses for 60 seconds after granting you Key Vault Secrets Officer, so the role has propagated before the secret is written. A 403 on the secret write means it needed longer: re-run `terraform apply`, or raise `rbac_propagation_wait`.

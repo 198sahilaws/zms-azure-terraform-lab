@@ -41,17 +41,29 @@ write_files:
 
   # Cadence (reconverge_minutes). Drop-ins override the interval in the
   # ansible-*.timer units the bootstrap copies from the Ansible repo, without
-  # editing those files; a later repo update cannot undo them. The empty
-  # assignment clears the unit's own OnUnitActiveSec before setting ours.
-  # They sit here before the units exist, which systemd allows: a drop-in
-  # applies whenever its unit is loaded. Boot offsets (2 and 10 min) are kept.
+  # editing those files; a later repo update cannot undo them. They sit here
+  # before the units exist, which systemd allows: a drop-in applies whenever
+  # its unit is loaded.
+  #
+  # THE EMPTY ASSIGNMENT RESETS EVERY TRIGGER, not just OnUnitActiveSec:
+  # systemd.timer(5) says assigning "" to any of OnActiveSec=, OnBootSec=,
+  # OnUnitActiveSec= ... resets the whole list of timers. So each drop-in must
+  # re-declare the unit's boot offset (OnBootSec, 2 and 10 min, as in the
+  # Ansible repo's units) as well as the interval. Without it, the estate
+  # timer was left with only "N minutes after the estate service last ran",
+  # and that service had never run, so the estate never converged; the
+  # bootstrap kept going only because runcmd below starts it once by hand,
+  # and both would have stopped for good after a reboot. OnBootSec also
+  # covers a timer started after that point: it fires at once.
   - path: /etc/systemd/system/ansible-estate.timer.d/10-terraform-cadence.conf
     owner: root:root
     permissions: '0644'
     content: |
       # Written by Terraform (reconverge_minutes = ${estate_minutes}).
+      # The empty line resets ALL triggers, so the boot offset is restated.
       [Timer]
       OnUnitActiveSec=
+      OnBootSec=10min
       OnUnitActiveSec=${estate_minutes}min
 
   - path: /etc/systemd/system/ansible-bootstrap.timer.d/10-terraform-cadence.conf
@@ -59,8 +71,10 @@ write_files:
     permissions: '0644'
     content: |
       # Written by Terraform (half of reconverge_minutes, minimum 5).
+      # The empty line resets ALL triggers, so the boot offset is restated.
       [Timer]
       OnUnitActiveSec=
+      OnBootSec=2min
       OnUnitActiveSec=${bootstrap_minutes}min
 
   - path: /usr/local/sbin/zms-control-bootstrap.sh
