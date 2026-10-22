@@ -9,7 +9,8 @@
 # its default value, so the file documents the whole deployment; delete any
 # line you do not want to pin. Only bastion_allowed_cidrs is required.
 #
-# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored);
+# start from secrets.auto.tfvars.example, which explains each one:
 #   windows_admin_password  = "..."   # required: local admin on every Windows VM
 #   dsrm_password           = "..."   # required by windows-adds (forest DSRM)
 #   domain_join_username    = "..."   # optional. Leave BOTH domain_join_* out to

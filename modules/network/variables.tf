@@ -79,6 +79,44 @@ variable "management_subnet_cidr" {
   default     = null
 }
 
+variable "extra_subnets" {
+  description = <<-EOT
+    Subnets beyond the four tiers, keyed by name, e.g.
+      { identity = { offset = 40 } }  ->  cidrsubnet(vnet_cidr, subnet_newbits, 40)
+    cidr instead of offset gives an explicit block. Each one gets its own NSG
+    (flat model: only the AllowVnetInBound default) and the NAT Gateway, like
+    the tiers, and appears in subnet_ids / subnet_cidrs under its name.
+    Offsets 0, 10, 20 and 30 belong to the tiers.
+  EOT
+  type = map(object({
+    offset = optional(number)
+    cidr   = optional(string)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for n in keys(var.extra_subnets) : can(regex("^[a-z][a-z0-9-]{1,20}$", n)) && !contains(["public", "private-app", "private-eks", "management"], n)])
+    error_message = "extra_subnets names must be 2-21 lowercase letters, digits or hyphens, start with a letter, and not reuse a tier name (public, private-app, private-eks, management)."
+  }
+
+  validation {
+    condition     = alltrue([for s in values(var.extra_subnets) : (s.offset == null) != (s.cidr == null)])
+    error_message = "Each extra_subnets entry needs exactly one of offset or cidr."
+  }
+
+  validation {
+    condition = alltrue([for s in values(var.extra_subnets) : s.offset == null ? can(cidrhost(s.cidr, 0)) : (
+      floor(s.offset) == s.offset && s.offset >= 0 && s.offset < pow(2, var.subnet_newbits) && !contains([0, 10, 20, 30], s.offset)
+    )])
+    error_message = "extra_subnets offsets must be whole numbers inside the VNet (below 2^subnet_newbits) and not 0, 10, 20 or 30 (the tiers); a cidr must be a valid CIDR block."
+  }
+
+  validation {
+    condition     = length(compact([for s in values(var.extra_subnets) : s.offset == null ? "" : tostring(s.offset)])) == length(distinct(compact([for s in values(var.extra_subnets) : s.offset == null ? "" : tostring(s.offset)])))
+    error_message = "Two extra_subnets entries use the same offset."
+  }
+}
+
 variable "create_private_eks_subnet" {
   description = "Create the private-eks tier. Reserved capacity, as on AWS: nothing lands there today. The name is kept for parity with the AWS address plan."
   type        = bool

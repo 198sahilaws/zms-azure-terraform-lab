@@ -15,17 +15,20 @@
 locals {
   hosts = {
     for k, h in var.hosts : k => merge(h, {
+      # image_key: Ubuntu may omit os_version (24.04); rhel and sles always set it.
       name      = "${var.base_name}-${k}-${var.suffix}"
-      image_key = h.distro == "ubuntu" ? "ubuntu-24.04" : "${h.distro}-${h.os_version}"
+      image_key = "${h.distro}-${h.os_version != null ? h.os_version : "24.04"}"
       admin     = var.admin_usernames[h.distro]
 
       # Contract tags last, so neither var.tags nor host tags can change them.
-      # OSVersion only on rhel and sles, as on AWS.
+      # OSVersion whenever a version is given: always on rhel and sles, as on
+      # AWS, and on ubuntu only when os_version is set explicitly, so existing
+      # Ubuntu hosts (no os_version) keep exactly the tags they have.
       tags = merge(
         var.tags,
         h.tags,
         { OS = "linux", Distro = h.distro, Role = h.role },
-        { for tk, tv in { OSVersion = h.os_version } : tk => tv if h.distro != "ubuntu" },
+        { for tk, tv in { OSVersion = h.os_version } : tk => tv if tv != null },
       )
     })
   }

@@ -1,0 +1,207 @@
+# =============================================================================
+# deployments/web-app-adds : terraform.tfvars.example
+#
+# The three-tier Service Desk of deployments/web-app on the Linux distro of
+# your choice (section 4), plus an Active Directory forest in its own
+# "identity" subnet (section 5): a forest root DC and a read-only DC.
+# 8 VMs: web, middleware, db, client, dc, rodc, the bastion and the Ansible
+# control node.
+#
+# Copy to terraform.tfvars (git-ignored) and edit. Every setting is shown with
+# its default value, so the file documents the whole deployment; delete any
+# line you do not want to pin. Required: bastion_allowed_cidrs and
+# ad_domain_name (if you leave ad_domain_name out, terraform plan asks for it).
+#
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored);
+# start from secrets.auto.tfvars.example, which explains each one:
+#   windows_admin_password  = "..."   # required (secret key winrm_password); also
+#                                     # the domain admin's password once the forest exists
+#   dsrm_password           = "..."   # required: AD Directory Services Restore Mode
+#   mysql_root_password     = "..."   # MySQL (Ubuntu db) or MariaDB (RHEL/SLES db) root
+#   servicedesk_db_password = "..."   # Service Desk app account (falls back to root)
+#
+# Needs the Ansible repo (control_repo_url) from 2026-10-21 or later: that is
+# where the AD plays started reading the domain from the ADDomain tag, the
+# Service Desk stopped being Ubuntu-only, and SLES 15 got a Python bootstrap.
+# With an older Ansible repo the forest is built as alcor.co.in and RHEL/SLES
+# tiers get no Service Desk.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Azure subscription and region
+# -----------------------------------------------------------------------------
+
+# Null (commented out) uses ARM_SUBSCRIPTION_ID, then the az CLI default.
+# subscription_id = "00000000-0000-0000-0000-000000000000"
+
+location = "centralindia"
+
+# -----------------------------------------------------------------------------
+# 2. Naming and tags
+#
+# Resource names are <name_prefix>-<environment>-<component>-<random suffix>,
+# e.g. zms-webapp-web-ab12c. Changing name_prefix or environment renames,
+# and therefore REPLACES, every resource.
+#
+# Every resource is tagged Environment, Project, Owner, CostCenter and
+# ManagedBy=Terraform, plus anything in tags. Ansible depends on Environment
+# (group env_<value>) and ManagedBy (inventory filter); custom tags cannot
+# override ManagedBy, and the VM contract tags (OS, Distro, Role, ...) are
+# set per VM and always win.
+# -----------------------------------------------------------------------------
+
+name_prefix = "zms"        # 2-10 lowercase letters/digits, starts with a letter
+environment = "webappad"   # 2-12 lowercase letters/digits; the Environment tag
+project     = "zms-azure-lab"
+owner       = ""
+cost_center = ""
+
+tags = {
+  # Course    = "ZMS Microsegmentation"
+  # ExpiresOn = "2026-12-31"
+}
+
+# -----------------------------------------------------------------------------
+# 3. Network
+# -----------------------------------------------------------------------------
+
+vnet_cidr = "10.193.0.0/16"   # tier subnets /24 at .0, .10, .20, .30; identity at .40
+
+# The identity subnet for the domain controllers. null = 10.193.40.0/24
+# (offset 40 of vnet_cidr). The dc gets .10 and the rodc .12 of it.
+identity_subnet_cidr = null
+
+# Azure Private DNS zone, auto-registering every VM. "" creates none. It must
+# NOT be named like the AD forest (plan fails if it is): a private zone of the
+# same name would answer for the domain instead of the domain controllers.
+private_dns_zone_name = "webappad.internal.local"
+
+# REQUIRED. Public source addresses allowed to reach the bastion (SSH 22 /
+# RDP 3389). Use your own public IP as a /32.
+bastion_allowed_cidrs = ["203.0.113.10/32"]
+
+# -----------------------------------------------------------------------------
+# 4. Linux distribution for the Service Desk tiers
+#
+#   linux_distro       linux_os_version (null = the default in brackets)
+#   "ubuntu"           "22.04" | "24.04" | "26.04"   [24.04]
+#   "rhel"             "8" | "9" | "10"              [9]
+#   "sles"             "15" (SP7) | "16"             [15]
+#
+# The database follows the db tier's distro: Oracle MySQL on Ubuntu, MariaDB
+# on RHEL and SLES. tier_os overrides the choice for individual tiers; tiers it
+# does not list use linux_distro. Changing a tier's distro or version REPLACES
+# that VM (new image), and Ansible rebuilds its part of the Service Desk.
+# -----------------------------------------------------------------------------
+
+linux_distro     = "ubuntu"
+linux_os_version = null
+
+tier_os = {
+  # db  = { distro = "rhel", os_version = "9" }   # MariaDB instead of MySQL
+  # web = { distro = "sles" }                     # SLES 15 SP7
+}
+
+# -----------------------------------------------------------------------------
+# 5. Active Directory
+#
+# Two Windows Server 2022 domain controllers in the identity subnet:
+#   dc    forest root DC and DNS for ad_domain_name     (identity .10)
+#   rodc  read-only DC, replicating from dc             (identity .12)
+# Ansible builds the forest on its first converge after apply, then promotes
+# the RODC; allow 30-45 minutes. `terraform output verify_ad` checks the result.
+#
+# ad_domain_name has no default: set it here or terraform plan prompts for it.
+# It must be a DNS name with at least two labels. The forest is built once;
+# changing the name later does not rename it (rebuild the DCs instead).
+# -----------------------------------------------------------------------------
+
+ad_domain_name  = "corp.example.com"
+ad_netbios_name = ""   # "" = first label in upper case, max 15 chars (CORP)
+
+# -----------------------------------------------------------------------------
+# 6. Bastion
+#
+#   "linux"   Ubuntu SSH jump host (connection-details.txt has a ProxyCommand)
+#   "windows" Windows Server RDP jump host (admin: windows_admin_username);
+#             the easy way to RDP to the domain controllers
+#   "both"    one of each
+#   "none"    no public entry point; use serial console or az vm run-command
+# -----------------------------------------------------------------------------
+
+bastion_type = "linux"
+
+# -----------------------------------------------------------------------------
+# 7. Instance types
+#
+# vm_size is the default for anything not listed in vm_sizes. vm_sizes lists
+# every instance this deployment can build; instances that are not built
+# (e.g. windows_bastion with bastion_type = "linux") are simply ignored.
+# A key that matches no instance triggers a warning at plan time.
+#
+# Every size must support encryption at host and Trusted Launch in the region
+# (see the az vm list-skus check in the README). Resizing is an in-place update
+# that restarts the VM. Run `terraform plan` and check the `instances` output.
+#
+# Suggested lab sizes (Central India pay-as-you-go, Linux, Oct 2026):
+#   Standard_B2s_v2    2 vCPU 8 GiB  burstable Intel   current default
+#   Standard_B2as_v2   2 vCPU 8 GiB  burstable AMD     ~45% cheaper
+#   Standard_B2als_v2  2 vCPU 4 GiB  burstable AMD     ~73% cheaper
+#   Standard_B2ats_v2  2 vCPU 1 GiB  burstable AMD     Linux bastion only
+#   Standard_D2as_v5   2 vCPU 8 GiB  non-burstable AMD good for the control node
+# AMD (as/als/ats) sizes draw on a different vCPU quota from Intel B-series.
+# -----------------------------------------------------------------------------
+
+vm_size = "Standard_B2s_v2"
+
+vm_sizes = {
+  ansible_control = "Standard_B2s_v2"   # suggested: Standard_D2as_v5
+  bastion         = "Standard_B2s_v2"   # Linux; suggested: Standard_B2ats_v2
+  windows_bastion = "Standard_B2s_v2"   # suggested: Standard_B2als_v2 (min 4 GiB)
+  web             = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+  middleware      = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+  db              = "Standard_B2s_v2"   # Oracle MySQL; suggested: Standard_B2als_v2
+  client          = "Standard_B2s_v2"   # suggested: Standard_B2als_v2
+  dc              = "Standard_B2s_v2"   # Windows DC: keep 8 GiB (B2s_v2 / B2as_v2)
+  rodc            = "Standard_B2s_v2"   # Windows RODC: keep 8 GiB
+}
+
+# -----------------------------------------------------------------------------
+# 8. Availability zones
+#
+# Empty = no zone pinning (Azure places each VM). To spread VMs, list zones:
+#   availability_zones = ["1", "2", "3"]
+# Each instance then gets a zone chosen by a hash of its name, so adding an
+# instance never moves another. vm_zones overrides that per instance (same
+# keys as vm_sizes); "" forces no zone for that instance.
+#
+# Changing a VM's zone REPLACES the VM. Check the size is offered in every
+# zone you list:  az vm list-skus -l <region> --size <size> --zone -o table
+# -----------------------------------------------------------------------------
+
+availability_zones = []
+
+vm_zones = {
+  # ansible_control = "1"
+  # bastion         = ""
+  # web             = ""
+  # middleware      = ""
+  # db              = ""
+  # client          = ""
+  # dc              = ""
+  # rodc            = ""
+}
+
+# -----------------------------------------------------------------------------
+# 9. Ansible control node
+#
+# The control node clones control_repo_url and converges the estate on a
+# timer. reconverge_minutes sets that interval (15-1440); the repo refresh and
+# self-check run at half of it (minimum 5). The defaults match the Ansible
+# repo's own timers (60 / 30). These values are baked into the control node's
+# cloud-init: changing any of them REBUILDS the control node (nothing else).
+# -----------------------------------------------------------------------------
+
+control_repo_url    = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"   # "" = no automation
+control_repo_branch = "main"
+reconverge_minutes  = 60

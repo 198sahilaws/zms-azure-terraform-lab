@@ -14,12 +14,12 @@ output "vnet_cidr" {
 }
 
 output "subnet_ids" {
-  description = "Subnet IDs by tier: public, private-app, private-eks (if created), management."
+  description = "Subnet IDs by name: public, private-app, private-eks (if created), management, plus any extra_subnets."
   value       = { for tier, s in azurerm_subnet.this : tier => s.id }
 }
 
 output "subnet_cidrs" {
-  description = "Subnet CIDRs by tier."
+  description = "Subnet CIDRs by name (the tiers plus any extra_subnets)."
   value       = local.tiers
 }
 

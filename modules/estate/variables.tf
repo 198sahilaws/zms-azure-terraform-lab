@@ -57,6 +57,26 @@ variable "subnet_newbits" {
   default     = 8
 }
 
+variable "extra_subnets" {
+  description = "Subnets beyond the four tiers, keyed by name: { identity = { offset = 40 } } (see modules/network). Each gets the flat NSG and the NAT Gateway."
+  type = map(object({
+    offset = optional(number)
+    cidr   = optional(string)
+  }))
+  default = {}
+}
+
+variable "windows_subnet" {
+  description = "Subnet for every Windows workload (windows_hosts): a tier name or an extra_subnets name. dc, adc and rodc take their static IPs (.10, .11, .12) from it."
+  type        = string
+  default     = "private-app"
+
+  validation {
+    condition     = contains(concat(["public", "private-app", "private-eks", "management"], keys(var.extra_subnets)), var.windows_subnet)
+    error_message = "windows_subnet must be public, private-app, private-eks, management or a key of extra_subnets."
+  }
+}
+
 variable "create_private_eks_subnet" {
   description = "Create the reserved private-eks tier."
   type        = bool
@@ -93,9 +113,21 @@ variable "dns_host_aliases" {
 }
 
 variable "ad_domain_name" {
-  description = "The AD forest name the Ansible windows-adds play builds. Used only to warn if the Private DNS zone has the same name while a dc is present."
+  description = "The AD forest name the Ansible windows-adds play builds. Used to warn if the Private DNS zone has the same name while a dc is present, and, with publish_ad_domain, tagged on every Windows host for Ansible to read."
   type        = string
   default     = "alcor.co.in"
+}
+
+variable "publish_ad_domain" {
+  description = "Tag every Windows host with ADDomain = ad_domain_name and ADNetBIOS = ad_netbios_name, so the Ansible AD plays build and join that forest instead of their built-in alcor.co.in. Off by default: adds and custom keep alcor.co.in and their tags unchanged."
+  type        = bool
+  default     = false
+}
+
+variable "ad_netbios_name" {
+  description = "NetBIOS name published with publish_ad_domain. Empty derives it in Ansible from the first label of ad_domain_name (upper case, at most 15 characters)."
+  type        = string
+  default     = ""
 }
 
 # ---------------------------------------------------------------------------

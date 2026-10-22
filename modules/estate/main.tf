@@ -132,6 +132,7 @@ module "network" {
   vnet_cidr                 = var.vnet_cidr
   subnet_newbits            = var.subnet_newbits
   create_private_eks_subnet = var.create_private_eks_subnet
+  extra_subnets             = var.extra_subnets
   nat_gateway_sku           = var.nat_gateway_sku
   dns_servers               = var.dns_servers
   bastion_allowed_cidrs     = var.bastion_allowed_cidrs
@@ -200,8 +201,8 @@ module "windows" {
   resource_group_name  = azurerm_resource_group.this.name
   tags                 = module.naming.tags
 
-  subnet_id                    = module.network.private_app_subnet_id
-  subnet_cidr                  = module.network.subnet_cidrs["private-app"]
+  subnet_id                    = module.network.subnet_ids[var.windows_subnet]
+  subnet_cidr                  = module.network.subnet_cidrs[var.windows_subnet]
   default_size                 = var.vm_size
   os_disk_storage_account_type = var.os_disk_storage_account_type
   encryption_at_host_enabled   = var.encryption_at_host_enabled
@@ -210,6 +211,9 @@ module "windows" {
 
   admin_username = var.windows_admin_username
   admin_password = var.windows_admin_password
+
+  ad_domain_name  = var.publish_ad_domain ? var.ad_domain_name : ""
+  ad_netbios_name = var.publish_ad_domain ? var.ad_netbios_name : ""
 
   hosts = local.windows_hosts
 

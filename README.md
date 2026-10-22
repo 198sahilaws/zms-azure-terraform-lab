@@ -4,7 +4,7 @@ Azure port of the ZMS AWS lab infrastructure. Terraform builds the network, iden
 
 ## Status
 
-Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full converge) is Ansible work in the other repo.
+Steps 1-7 and 9 of 9 are written: all four ported deployments exist, plus `web-app-adds` (new on Azure). Step 8 (full converge) is Ansible work in the other repo.
 
 | Path | State |
 | --- | --- |
@@ -14,6 +14,7 @@ Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full conve
 | `modules/compute-windows`, `bastion`, `bastion-windows` | Written (step 6) |
 | `modules/dns`, `estate`; `deployments/adds`, `web-app`, `custom` | Written (step 7) |
 | `modules/network-ringfence`, `estate-ringfenced`; `deployments/multi-environment-ring-fencing` | Written (step 9) |
+| `deployments/web-app-adds` (Service Desk on a chosen distro + AD forest in its own subnet) | Written, 2026-10-21; not applied yet |
 
 **Validation so far.** On 2026-10-16 the four deployments passed `validate` and `fmt` under OpenTofu 1.10.7 with azurerm 5.5.0, built from the same provider source as Terraform's. The naming, subnet, ring address-plan, Windows, Linux and template logic was also evaluated with real inputs, and `verify-ring-fence.sh` was exercised against live sockets for its pass and fail paths. Nothing has run under HashiCorp Terraform or been applied yet.
 
@@ -47,6 +48,7 @@ Steps 1-7 and 9 of 9 are written: all four deployments exist. Step 8 (full conve
 | `deployments/web-app` | `webapp` | 10.191.0.0/16 | 4 Ubuntu (web, middleware, db, client), Linux bastion, control node: 6 VMs | `webapp.internal.local` (tfvars example: `alcor.co.in`, as committed on AWS) |
 | `deployments/custom` | `dev` | 10.0.0.0/16 | Every estate input exposed. Defaults: 2 Ubuntu (web, db), 2 Windows (dc, client), Linux bastion, control node: 6 VMs | `internal.example.local` |
 | `deployments/multi-environment-ring-fencing` | `ringfence` | 10.90.0.0/16 | 3 rings (prod, uat, dev) x 4 Ubuntu tiers (web, middleware, db, client), shared Linux bastion, control node: 14 VMs | `ringfence.internal.local` (tfvars example: `alcor.co.in`) |
+| `deployments/web-app-adds` | `webappad` | 10.193.0.0/16 | The `web-app` Service Desk on Ubuntu 22.04/24.04/26.04, RHEL 8/9/10 or SLES 15/16 (`linux_distro`, `linux_os_version`, per tier `tier_os`), plus 2 Windows (dc, rodc) in a new `identity` subnet (10.193.40.0/24, DCs .10 and .12) for the forest you name in `ad_domain_name` (prompted if unset), Linux bastion, control node: 8 VMs | `webappad.internal.local` (must differ from the forest) |
 
 ### Configuring a deployment
 
@@ -61,9 +63,9 @@ Each deployment's `terraform.tfvars.example` lists every setting with its defaul
 | 5. Instance types | `vm_size` (default), `vm_sizes` (per instance: host keys plus `ansible_control`, `bastion`, `windows_bastion`; in the ring fence also a tier key such as `web`) |
 | 6. Availability zones | `availability_zones` (empty = none), `vm_zones` (per-instance override, `""` = no zone) |
 | 7. Control node | `control_repo_url`, `control_repo_branch`, `reconverge_minutes` |
-| 8+. Deployment-specific | `custom`: `linux_hosts`, `windows_hosts` and advanced settings; ring fence: `environments`, `tier_os`, `blocked_egress_rings` |
+| 8+. Deployment-specific | `custom`: `linux_hosts`, `windows_hosts` and advanced settings; ring fence: `environments`, `tier_os`, `blocked_egress_rings`; `web-app-adds`: `linux_distro`, `linux_os_version`, `tier_os`, `ad_domain_name`, `ad_netbios_name`, `identity_subnet_cidr` (its example numbers these sections 4-5 and shifts the rest) |
 
-Passwords go in `secrets.auto.tfvars`; the header of each example lists the ones that deployment uses. `terraform plan` shows the resolved size and zone of every VM in the `instances` output.
+Passwords go in `secrets.auto.tfvars`: copy the deployment's `secrets.auto.tfvars.example`, which lists only the passwords that deployment uses and what each is for. `terraform plan` shows the resolved size and zone of every VM in the `instances` output.
 
 What forces a rebuild: changing `name_prefix` or `environment` (every resource), a VM's zone (that VM), and `control_repo_url`, `control_repo_branch` or `reconverge_minutes` (the control node only). Size changes are in place with a restart.
 
@@ -76,7 +78,7 @@ Each deployment writes `connection-details.txt` (SSH/RDP/serial-console commands
 ```powershell
 cd deployments\web-app
 Copy-Item terraform.tfvars.example terraform.tfvars      # set bastion_allowed_cidrs; review sections 2-7
-Set-Content secrets.auto.tfvars 'windows_admin_password = "..."'   # plus the other passwords this deployment needs
+Copy-Item secrets.auto.tfvars.example secrets.auto.tfvars   # then fill in the passwords it lists
 terraform init
 terraform apply
 Get-Content connection-details.txt

@@ -9,7 +9,8 @@
 # its default value, so the file documents the whole deployment; delete any
 # line you do not want to pin. Only bastion_allowed_cidrs is required.
 #
-# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored);
+# start from secrets.auto.tfvars.example, which explains each one:
 #   windows_admin_password  = "..."   # required by Terraform (secret key winrm_password)
 #   mysql_root_password     = "..."   # db tier in every ring
 #   servicedesk_db_password = "..."   # Service Desk app account
@@ -150,8 +151,10 @@ reconverge_minutes  = 60
 # list position sets each ring's /20, so reordering re-addresses every ring.
 environments = ["prod", "uat", "dev"]
 
-# Distro per tier, applied in every ring (ubuntu, rhel 8/9/10, sles 15/16).
-# The Service Desk Ansible plays expect Ubuntu.
+# Distro per tier, applied in every ring: ubuntu (os_version 22.04, 24.04,
+# 26.04; omit = 24.04), rhel (8, 9, 10) or sles (15, 16). The Service Desk
+# plays run on any of them (the db tier gets MySQL on Ubuntu, MariaDB on RHEL
+# and SLES); needs the Ansible repo from 2026-10-21 or later.
 tier_os = {
   web        = { distro = "ubuntu" }
   middleware = { distro = "ubuntu" }

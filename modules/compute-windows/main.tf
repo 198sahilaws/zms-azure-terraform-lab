@@ -27,12 +27,16 @@ locals {
       )
 
       # Contract tags last. Domain_Controller is decorative (no Ansible group
-      # consumes it), kept for parity with AWS.
+      # consumes it), kept for parity with AWS. ADDomain / ADNetBIOS are read
+      # by the Ansible AD plays (windows-adds, -adc, -rodc, -domain-join) as
+      # the forest to build or join; without them those plays use their
+      # built-in alcor.co.in / ALCOR, so estates that set neither are unchanged.
       tags = merge(
         var.tags,
         h.tags,
         { OS = "windows", Role = h.role },
         { for tk, tv in { Domain_Controller = "Enabled" } : tk => tv if contains(local.dc_roles, h.role) },
+        { for tk, tv in { ADDomain = var.ad_domain_name, ADNetBIOS = var.ad_netbios_name } : tk => tv if tv != "" },
       )
     })
   }

@@ -8,7 +8,8 @@
 # its default value, so the file documents the whole deployment; delete any
 # line you do not want to pin. Only bastion_allowed_cidrs is required.
 #
-# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored);
+# start from secrets.auto.tfvars.example, which explains each one:
 #   windows_admin_password  = "..."   # required by Terraform (secret key winrm_password)
 #   mysql_root_password     = "..."   # Oracle MySQL root on the db host
 #   servicedesk_db_password = "..."   # Service Desk app account (falls back to root)

@@ -37,7 +37,8 @@ variable "hosts" {
     other hosts, unlike the AWS list-position keys.
 
       distro     : ubuntu | rhel | sles
-      os_version : rhel 8 | 9 | 10, sles 15 | 16; omit for ubuntu (24.04)
+      os_version : ubuntu 22.04 | 24.04 | 26.04 (omit = 24.04), rhel 8 | 9 | 10,
+                   sles 15 | 16
       role       : db | web | middleware | fileshare | client (case-sensitive:
                    it becomes the role_<value> Ansible group)
       size       : optional VM size, defaults to var.default_size
@@ -74,11 +75,11 @@ variable "hosts" {
 
   validation {
     condition = alltrue([for h in values(var.hosts) : (
-      h.distro == "ubuntu" ? (h.os_version == null || h.os_version == "24.04") :
+      h.distro == "ubuntu" ? contains(["22.04", "24.04", "26.04"], coalesce(h.os_version, "24.04")) :
       h.distro == "rhel" ? contains(["8", "9", "10"], coalesce(h.os_version, "-")) :
       contains(["15", "16"], coalesce(h.os_version, "-"))
     )])
-    error_message = "os_version must be 8, 9 or 10 for rhel, 15 or 16 for sles, and omitted (or 24.04) for ubuntu."
+    error_message = "os_version must be 22.04, 24.04 or 26.04 for ubuntu (omit for 24.04), 8, 9 or 10 for rhel, and 15 or 16 for sles."
   }
 
   validation {
@@ -110,6 +111,12 @@ variable "images" {
       az vm image list-skus -l <region> -p <publisher> -f <offer> -o table
     RHEL uses the rolling "N-lvm-gen2" SKUs (latest minor release); pin a
     minor with e.g. "9_8-gen2" if a class needs a fixed version.
+    ubuntu-22.04 is Canonical's Jammy Gen2 image, confirmed in centralindia on
+    2026-10-22 (latest 22.04.202610170). ubuntu-26.04 (offer ubuntu-26_04-lts,
+    SKU server = Gen2) confirmed in centralindia on 2026-10-22 (latest
+    26.04.202610210). Not -daily and not server-gen1: Trusted Launch needs
+    Gen2. Its MySQL is 8.4, which the Ansible repo handles in ubuntu-mysql.yml
+    (mysql_native_password is off by default there).
   EOT
   type = map(object({
     publisher = string
@@ -118,7 +125,9 @@ variable "images" {
     version   = optional(string, "latest")
   }))
   default = {
+    "ubuntu-22.04" = { publisher = "Canonical", offer = "0001-com-ubuntu-server-jammy", sku = "22_04-lts-gen2" }
     "ubuntu-24.04" = { publisher = "Canonical", offer = "ubuntu-24_04-lts", sku = "server" }
+    "ubuntu-26.04" = { publisher = "Canonical", offer = "ubuntu-26_04-lts", sku = "server" }
     "rhel-8"       = { publisher = "RedHat", offer = "RHEL", sku = "8-lvm-gen2" }
     "rhel-9"       = { publisher = "RedHat", offer = "RHEL", sku = "9-lvm-gen2" }
     "rhel-10"      = { publisher = "RedHat", offer = "RHEL", sku = "10-lvm-gen2" }

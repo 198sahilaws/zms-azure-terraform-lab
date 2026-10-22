@@ -9,7 +9,8 @@
 # its default value, so the file documents the whole deployment; delete any
 # line you do not want to pin. Only bastion_allowed_cidrs is required.
 #
-# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored):
+# Passwords never go here. Put them in secrets.auto.tfvars (also git-ignored);
+# start from secrets.auto.tfvars.example, which explains each one:
 #   windows_admin_password  = "..."   # required
 #   dsrm_password           = "..."   # when windows_hosts has a dc
 #   domain_join_username    = "..."   # optional, for members/adc/rodc. Leave BOTH
@@ -164,7 +165,8 @@ reconverge_minutes  = 60
 # Keys are stable host names (Linux up to 23 characters, Windows up to 8):
 # adding or removing one never touches another. A size or zone set here wins
 # over vm_sizes / vm_zones.
-#   Linux:   distro ubuntu | rhel (os_version 8, 9, 10) | sles (15, 16)
+#   Linux:   distro ubuntu (os_version 22.04, 24.04, 26.04; omit = 24.04) |
+#                   rhel (8, 9, 10) | sles (15, 16)
 #            role   db | web | middleware | fileshare | client
 #   Windows: role   dc | adc | rodc | fileshare | web | client
 #            (exactly one dc; adc and rodc need it)

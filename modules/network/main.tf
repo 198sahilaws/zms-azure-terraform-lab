@@ -33,11 +33,20 @@ locals {
     "management"  = var.management_subnet_cidr
   }
 
-  tiers = {
-    for tier, offset in local.tier_offsets :
-    tier => coalesce(local.tier_overrides[tier], cidrsubnet(var.vnet_cidr, var.subnet_newbits, offset))
-    if tier != "private-eks" || var.create_private_eks_subnet
-  }
+  # The four tiers plus any extra_subnets (e.g. web-app-adds' "identity"
+  # subnet for its domain controllers). Every entry is treated alike below:
+  # its own NSG with the flat AllowVnetInBound default, and the NAT Gateway.
+  tiers = merge(
+    {
+      for tier, offset in local.tier_offsets :
+      tier => coalesce(local.tier_overrides[tier], cidrsubnet(var.vnet_cidr, var.subnet_newbits, offset))
+      if tier != "private-eks" || var.create_private_eks_subnet
+    },
+    {
+      for name, s in var.extra_subnets :
+      name => s.cidr != null ? s.cidr : cidrsubnet(var.vnet_cidr, var.subnet_newbits, s.offset)
+    },
+  )
 }
 
 resource "azurerm_virtual_network" "this" {
