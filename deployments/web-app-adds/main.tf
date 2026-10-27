@@ -1,12 +1,22 @@
 # deployments/web-app-adds: the three-tier Service Desk of deployments/web-app
-# on a distro of your choice, plus an Active Directory forest in its own
-# subnet. 8 VMs by default:
+# on a distro of your choice, plus an Active Directory forest. 8 VMs by
+# default:
 #   4 x Linux (web, middleware, db, client): Ubuntu, RHEL or SLES, any version
 #       compute-linux supports, chosen for the whole tier set (linux_distro /
 #       linux_os_version) or per tier (tier_os)
-#   2 x Windows Server 2022 in the identity subnet: dc (forest root, the
-#       domain you give in ad_domain_name) and rodc (read-only DC)
+#   2 x Windows Server 2022: dc (forest root, the domain you give in
+#       ad_domain_name) and rodc (read-only DC)
 #   the Linux SSH bastion and the Ansible control node
+#
+# Subnets (default VNet 10.193.0.0/16):
+#   public       .0/24   bastion
+#   private-app  .10/24  web, middleware, db
+#   client       .40/24  client
+#   infra        .50/24  Ansible control node, dc (.10), rodc (.12)
+# plus the reserved private-eks (.20) and management (.30) tiers every estate
+# has; nothing is placed in them here. Every subnet keeps the flat model
+# (AllowVnetInBound) and the NAT Gateway, so every host reaches the DCs and
+# the control node reaches every host.
 #
 # The database engine follows the db distro, exactly as the Ansible repo maps
 # it: Oracle MySQL on Ubuntu (ubuntu-mysql), MariaDB on RHEL and SLES
@@ -45,13 +55,17 @@ locals {
       distro     = os.distro
       os_version = os.os_version
       role       = t
+      # The client gets its own subnet; the other tiers stay in private-app.
+      subnet = t == "client" ? "client" : null
     }
   }
 
   # Exactly one dc (windows-adds builds a forest on every role_dc host) and
-  # one read-only DC. Both get static IPs from the identity subnet:
-  # dc .10 and rodc .12 (modules/compute-windows dc_ip_host_numbers). The
-  # RODC replicates from the dc; no additional writable DC (adc) is built.
+  # one read-only DC. Both get static IPs from the infra subnet: dc .10 and
+  # rodc .12 (modules/compute-windows dc_ip_host_numbers). The control node
+  # shares the subnet with a dynamic IP, which Azure hands out from .4 up, so
+  # it does not collide with them. The RODC replicates from the dc; no
+  # additional writable DC (adc) is built.
   windows_hosts = {
     dc   = { role = "dc" }
     rodc = { role = "rodc" }
@@ -63,11 +77,17 @@ locals {
     : replace(upper(substr(split(".", var.ad_domain_name)[0], 0, 15)), "/-+$/", "")
   )
 
-  # cidrsubnet(vnet_cidr, 8, 40): 10.193.40.0/24 with the default VNet, next
-  # to the tiers at .0, .10, .20 and .30. identity_subnet_cidr overrides it.
-  identity_subnet = {
-    offset = var.identity_subnet_cidr == null ? 40 : null
-    cidr   = var.identity_subnet_cidr
+  # cidrsubnet(vnet_cidr, 8, offset), next to the tiers at .0, .10, .20 and
+  # .30, unless client_subnet_cidr / infra_subnet_cidr give a block.
+  extra_subnets = {
+    client = {
+      offset = var.client_subnet_cidr == null ? 40 : null
+      cidr   = var.client_subnet_cidr
+    }
+    infra = {
+      offset = var.infra_subnet_cidr == null ? 50 : null
+      cidr   = var.infra_subnet_cidr
+    }
   }
 }
 
@@ -89,11 +109,12 @@ module "estate" {
   availability_zones    = var.availability_zones
   vm_zones              = var.vm_zones
 
-  # The new subnet. Same flat model as the tiers (its NSG keeps only
-  # AllowVnetInBound) and the same NAT Gateway, so the DCs reach Windows
-  # Update / Chocolatey and every tier reaches the DCs.
-  extra_subnets  = { identity = local.identity_subnet }
-  windows_subnet = "identity"
+  # The client and infra subnets. Same flat model as the tiers (each NSG
+  # keeps only AllowVnetInBound) and the same NAT Gateway, so the DCs reach
+  # Windows Update / Chocolatey and every tier reaches the DCs.
+  extra_subnets  = local.extra_subnets
+  windows_subnet = "infra"
+  control_subnet = "infra"
 
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch

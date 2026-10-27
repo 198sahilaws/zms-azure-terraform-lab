@@ -72,8 +72,19 @@ variable "windows_subnet" {
   default     = "private-app"
 
   validation {
-    condition     = contains(concat(["public", "private-app", "private-eks", "management"], keys(var.extra_subnets)), var.windows_subnet)
-    error_message = "windows_subnet must be public, private-app, private-eks, management or a key of extra_subnets."
+    condition     = contains(concat(["public", "private-app", "management"], var.create_private_eks_subnet ? ["private-eks"] : [], keys(var.extra_subnets)), var.windows_subnet)
+    error_message = "windows_subnet must be public, private-app, management, private-eks (when create_private_eks_subnet) or a key of extra_subnets."
+  }
+}
+
+variable "control_subnet" {
+  description = "Subnet for the Ansible control node: a tier name or an extra_subnets name (web-app and web-app-adds use their \"infra\" subnet). Moving it changes the node's private IP; nothing addresses the node by IP, so Ansible keeps working."
+  type        = string
+  default     = "management"
+
+  validation {
+    condition     = contains(concat(["public", "private-app", "management"], var.create_private_eks_subnet ? ["private-eks"] : [], keys(var.extra_subnets)), var.control_subnet)
+    error_message = "control_subnet must be public, private-app, management, private-eks (when create_private_eks_subnet) or a key of extra_subnets."
   }
 }
 
@@ -197,7 +208,7 @@ variable "trusted_launch" {
 }
 
 variable "linux_hosts" {
-  description = "Linux workloads (see modules/compute-linux). Keys must not collide with windows_hosts keys."
+  description = "Linux workloads (see modules/compute-linux). Keys must not collide with windows_hosts keys. subnet names the subnet a host goes in (a tier or an extra_subnets name); omitted means private-app."
   type = map(object({
     distro     = string
     os_version = optional(string)
@@ -205,9 +216,17 @@ variable "linux_hosts" {
     size       = optional(string)
     zone       = optional(string)
     private_ip = optional(string)
+    subnet     = optional(string)
     tags       = optional(map(string), {})
   }))
   default = {}
+
+  validation {
+    condition = alltrue([for h in values(var.linux_hosts) : h.subnet == null || contains(
+      concat(["public", "private-app", "management"], var.create_private_eks_subnet ? ["private-eks"] : [], keys(var.extra_subnets)), coalesce(h.subnet, "-")
+    )])
+    error_message = "linux_hosts subnet must be public, private-app, management, private-eks (when create_private_eks_subnet) or a key of extra_subnets."
+  }
 }
 
 variable "windows_hosts" {

@@ -76,9 +76,9 @@ output "linux_os" {
   value       = local.tier_os
 }
 
-output "identity_subnet_cidr" {
-  description = "The subnet the domain controllers live in."
-  value       = module.estate.subnet_cidrs["identity"]
+output "subnet_cidrs" {
+  description = "Every subnet by name, including client and infra (control node and domain controllers)."
+  value       = module.estate.subnet_cidrs
 }
 
 output "ad_domain" {

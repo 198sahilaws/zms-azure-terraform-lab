@@ -33,8 +33,8 @@ locals {
     "management"  = var.management_subnet_cidr
   }
 
-  # The four tiers plus any extra_subnets (e.g. web-app-adds' "identity"
-  # subnet for its domain controllers). Every entry is treated alike below:
+  # The four tiers plus any extra_subnets (e.g. the "client" and "infra"
+  # subnets of web-app and web-app-adds). Every entry is treated alike below:
   # its own NSG with the flat AllowVnetInBound default, and the NAT Gateway.
   tiers = merge(
     {
@@ -49,6 +49,30 @@ locals {
   )
 }
 
+# Plan-time guard for overrides (management_subnet_cidr, extra_subnets with a
+# cidr, a deployment's client_subnet_cidr / infra_subnet_cidr). Without it a
+# block outside the VNet, or one overlapping another subnet, passes plan and
+# fails part-way through apply. Two blocks overlap exactly when their network
+# addresses agree under the shorter of their two prefixes.
+locals {
+  vnet_prefix = tonumber(split("/", var.vnet_cidr)[1])
+  subnet_list = [for name, cidr in local.tiers : {
+    name   = name
+    net    = cidrhost(cidr, 0)
+    prefix = tonumber(split("/", cidr)[1])
+  }]
+  subnets_outside_vnet = [
+    for s in local.subnet_list : s.name
+    if s.prefix < local.vnet_prefix || cidrhost("${s.net}/${local.vnet_prefix}", 0) != cidrhost(var.vnet_cidr, 0)
+  ]
+  overlapping_subnets = flatten([
+    for i, a in local.subnet_list : [
+      for j, b in local.subnet_list : "${a.name} and ${b.name}"
+      if i < j && cidrhost("${a.net}/${min(a.prefix, b.prefix)}", 0) == cidrhost("${b.net}/${min(a.prefix, b.prefix)}", 0)
+    ]
+  ])
+}
+
 resource "azurerm_virtual_network" "this" {
   name                = "${var.base_name}-vnet-${var.suffix}"
   location            = var.location
@@ -56,6 +80,17 @@ resource "azurerm_virtual_network" "this" {
   address_space       = [var.vnet_cidr]
   dns_servers         = var.dns_servers
   tags                = var.tags
+
+  lifecycle {
+    precondition {
+      condition     = length(local.subnets_outside_vnet) == 0
+      error_message = "Subnets outside vnet_cidr (${var.vnet_cidr}): ${join(", ", [for n in local.subnets_outside_vnet : "${n} ${local.tiers[n]}"])}."
+    }
+    precondition {
+      condition     = length(local.overlapping_subnets) == 0
+      error_message = "Overlapping subnets: ${join("; ", local.overlapping_subnets)}. Subnets: ${jsonencode(local.tiers)}."
+    }
+  }
 }
 
 # Standalone subnet resources (never inline subnet blocks on the VNet; the

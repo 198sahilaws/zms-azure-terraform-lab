@@ -39,7 +39,7 @@ output "private_eks_subnet_id" {
 }
 
 output "management_subnet_id" {
-  description = "Management tier subnet (Ansible control node)."
+  description = "Management tier subnet (the Ansible control node, unless the estate sets control_subnet)."
   value       = azurerm_subnet.this["management"].id
 }
 

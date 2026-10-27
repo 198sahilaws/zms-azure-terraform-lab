@@ -25,7 +25,7 @@ variable "tags" {
 }
 
 variable "subnet_id" {
-  description = "network.management_subnet_id. No public IP: reach the node through the bastion or serial console."
+  description = "Subnet for the control node: estate passes network.subnet_ids[var.control_subnet] (management by default, infra in web-app and web-app-adds). No public IP: reach the node through the bastion or serial console."
   type        = string
 }
 

@@ -35,10 +35,13 @@ locals {
     )
   }
 
+  # subnet (a name) becomes the subnet_id compute-linux takes; null keeps
+  # the module default, private-app.
   linux_hosts = {
     for k, h in var.linux_hosts : k => merge(h, {
-      size = coalesce(h.size, lookup(var.vm_sizes, k, null), var.vm_size)
-      zone = h.zone != null ? h.zone : local.zone_for[k]
+      size      = coalesce(h.size, lookup(var.vm_sizes, k, null), var.vm_size)
+      zone      = h.zone != null ? h.zone : local.zone_for[k]
+      subnet_id = h.subnet != null ? module.network.subnet_ids[h.subnet] : null
     })
   }
   windows_hosts = {
@@ -148,7 +151,7 @@ module "ansible_control" {
   resource_group_name = azurerm_resource_group.this.name
   tags                = module.naming.tags
 
-  subnet_id                    = module.network.management_subnet_id
+  subnet_id                    = module.network.subnet_ids[var.control_subnet]
   size                         = local.infra.ansible_control.size
   zone                         = local.infra.ansible_control.zone
   os_disk_storage_account_type = var.os_disk_storage_account_type

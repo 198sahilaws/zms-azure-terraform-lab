@@ -63,7 +63,7 @@ variable "tags" {
 }
 
 variable "vnet_cidr" {
-  description = "VNet address space. Tier subnets are cut from it with subnet_newbits (8: /16 -> /24) at offsets 0, 10, 20, 30, and the identity subnet at 40 (unless identity_subnet_cidr is set)."
+  description = "VNet address space. Tier subnets are cut from it with subnet_newbits (8: /16 -> /24) at offsets 0, 10, 20, 30 (the tiers), 40 (client) and 50 (infra), unless client_subnet_cidr / infra_subnet_cidr are set."
   type        = string
   default     = "10.193.0.0/16"
 
@@ -300,13 +300,24 @@ variable "ad_netbios_name" {
   }
 }
 
-variable "identity_subnet_cidr" {
-  description = "CIDR of the identity subnet that holds the domain controllers. Null (default) cuts it from vnet_cidr at offset 40 (10.193.40.0/24 with the default VNet). The dc takes .10 and the rodc .12 of it."
+variable "client_subnet_cidr" {
+  description = "CIDR of the client subnet (the client VM). Null (default) cuts it from vnet_cidr at offset 40: 10.193.40.0/24 with the default VNet."
   type        = string
   default     = null
 
   validation {
-    condition     = var.identity_subnet_cidr == null || can(cidrhost(var.identity_subnet_cidr, 12))
-    error_message = "identity_subnet_cidr must be an IPv4 CIDR large enough to hold host .12 (a /28 or larger)."
+    condition     = var.client_subnet_cidr == null || can(cidrhost(var.client_subnet_cidr, 0))
+    error_message = "client_subnet_cidr must be an IPv4 CIDR block (plan also checks that it lies inside vnet_cidr and overlaps no other subnet)."
+  }
+}
+
+variable "infra_subnet_cidr" {
+  description = "CIDR of the infra subnet, which holds the Ansible control node and both domain controllers. Null (default) cuts it from vnet_cidr at offset 50: 10.193.50.0/24 with the default VNet. The dc takes .10 and the rodc .12 of it."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.infra_subnet_cidr == null || can(cidrhost(var.infra_subnet_cidr, 12))
+    error_message = "infra_subnet_cidr must be an IPv4 CIDR large enough to hold host .12 (a /28 or larger)."
   }
 }
