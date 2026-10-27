@@ -2,7 +2,8 @@
 # deployments/web-app : terraform.tfvars.example
 #
 # The three-tier Service Desk: 4 Ubuntu VMs (web, middleware, db,
-# client), a bastion and the Ansible control node.
+# client), a bastion and the Ansible control node. The client and the control
+# node each have a subnet of their own (client, infra; section 3).
 #
 # Copy to terraform.tfvars (git-ignored) and edit. Every setting is shown with
 # its default value, so the file documents the whole deployment; delete any
@@ -53,7 +54,20 @@ tags = {
 # 3. Network
 # -----------------------------------------------------------------------------
 
-vnet_cidr = "10.191.0.0/16"   # tier subnets /24 at offsets .0, .10, .20, .30
+vnet_cidr = "10.191.0.0/16"   # /24 subnets at offsets .0, .10, .20, .30, .40, .50
+
+# Where each VM goes (every subnet is a /24 of vnet_cidr):
+#   public       .0    bastion
+#   private-app  .10   web, middleware, db
+#   private-eks  .20   reserved, empty
+#   management   .30   reserved, empty
+#   client       .40   client
+#   infra        .50   Ansible control node
+# The two below override the client and infra blocks; null = the offsets
+# above. Moving a VM to another subnet changes its private IP (an in-place
+# update); Ansible finds hosts by inventory, not by IP, so it keeps working.
+client_subnet_cidr = null   # null = 10.191.40.0/24
+infra_subnet_cidr  = null   # null = 10.191.50.0/24
 
 # Azure Private DNS zone, auto-registering every VM. "" creates none.
 private_dns_zone_name = "webapp.internal.local"

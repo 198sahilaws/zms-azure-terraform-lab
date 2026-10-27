@@ -10,6 +10,11 @@ output "secret_name" {
   value = module.estate.secret_name
 }
 
+output "subnet_cidrs" {
+  description = "Every subnet by name, including client and infra."
+  value       = module.estate.subnet_cidrs
+}
+
 output "nat_public_ip" {
   value = module.estate.nat_public_ip
 }
