@@ -9,10 +9,11 @@
 #   the Linux SSH bastion and the Ansible control node
 #
 # Subnets (default VNet 10.193.0.0/16):
-#   public       .0/24   bastion
-#   private-app  .10/24  web, middleware, db
-#   client       .40/24  client
-#   infra        .50/24  Ansible control node, dc (.10), rodc (.12)
+#   public              .0/24   bastion
+#   private-app         .10/24  web, middleware, db
+#   client              .40/24  client
+#   infra               .50/24  dc (.10), rodc (.12)
+#   ansible-management  .60/24  Ansible control node
 # plus the reserved private-eks (.20) and management (.30) tiers every estate
 # has; nothing is placed in them here. Every subnet keeps the flat model
 # (AllowVnetInBound) and the NAT Gateway, so every host reaches the DCs and
@@ -63,9 +64,8 @@ locals {
   # Exactly one dc (windows-adds builds a forest on every role_dc host) and
   # one read-only DC. Both get static IPs from the infra subnet: dc .10 and
   # rodc .12 (modules/compute-windows dc_ip_host_numbers). The control node
-  # shares the subnet with a dynamic IP, which Azure hands out from .4 up, so
-  # it does not collide with them. The RODC replicates from the dc; no
-  # additional writable DC (adc) is built.
+  # is in its own ansible-management subnet. The RODC replicates from the dc;
+  # no additional writable DC (adc) is built.
   windows_hosts = {
     dc   = { role = "dc" }
     rodc = { role = "rodc" }
@@ -78,7 +78,8 @@ locals {
   )
 
   # cidrsubnet(vnet_cidr, 8, offset), next to the tiers at .0, .10, .20 and
-  # .30, unless client_subnet_cidr / infra_subnet_cidr give a block.
+  # .30, unless client_subnet_cidr / infra_subnet_cidr /
+  # ansible_management_subnet_cidr give a block.
   extra_subnets = {
     client = {
       offset = var.client_subnet_cidr == null ? 40 : null
@@ -87,6 +88,10 @@ locals {
     infra = {
       offset = var.infra_subnet_cidr == null ? 50 : null
       cidr   = var.infra_subnet_cidr
+    }
+    "ansible-management" = {
+      offset = var.ansible_management_subnet_cidr == null ? 60 : null
+      cidr   = var.ansible_management_subnet_cidr
     }
   }
 }
@@ -109,12 +114,12 @@ module "estate" {
   availability_zones    = var.availability_zones
   vm_zones              = var.vm_zones
 
-  # The client and infra subnets. Same flat model as the tiers (each NSG
+  # The client, infra and ansible-management subnets. Same flat model as the tiers (each NSG
   # keeps only AllowVnetInBound) and the same NAT Gateway, so the DCs reach
   # Windows Update / Chocolatey and every tier reaches the DCs.
   extra_subnets  = local.extra_subnets
   windows_subnet = "infra"
-  control_subnet = "infra"
+  control_subnet = "ansible-management"
 
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch

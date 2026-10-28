@@ -63,7 +63,7 @@ variable "tags" {
 }
 
 variable "vnet_cidr" {
-  description = "VNet address space. Tier subnets are cut from it with subnet_newbits (8: /16 -> /24) at offsets 0, 10, 20, 30 (the tiers), 40 (client) and 50 (infra), unless client_subnet_cidr / infra_subnet_cidr are set."
+  description = "VNet address space. Tier subnets are cut from it with subnet_newbits (8: /16 -> /24) at offsets 0, 10, 20, 30 (the tiers), 40 (client), 50 (infra) and 60 (ansible-management), unless client_subnet_cidr / infra_subnet_cidr / ansible_management_subnet_cidr are set."
   type        = string
   default     = "10.193.0.0/16"
 
@@ -312,12 +312,23 @@ variable "client_subnet_cidr" {
 }
 
 variable "infra_subnet_cidr" {
-  description = "CIDR of the infra subnet, which holds the Ansible control node and both domain controllers. Null (default) cuts it from vnet_cidr at offset 50: 10.193.50.0/24 with the default VNet. The dc takes .10 and the rodc .12 of it."
+  description = "CIDR of the infra subnet, which holds both domain controllers. Null (default) cuts it from vnet_cidr at offset 50: 10.193.50.0/24 with the default VNet. The dc takes .10 and the rodc .12 of it."
   type        = string
   default     = null
 
   validation {
     condition     = var.infra_subnet_cidr == null || can(cidrhost(var.infra_subnet_cidr, 12))
     error_message = "infra_subnet_cidr must be an IPv4 CIDR large enough to hold host .12 (a /28 or larger)."
+  }
+}
+
+variable "ansible_management_subnet_cidr" {
+  description = "CIDR of the ansible-management subnet (the Ansible control node only). Null (default) cuts it from vnet_cidr at offset 60: 10.193.60.0/24 with the default VNet."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.ansible_management_subnet_cidr == null || can(cidrhost(var.ansible_management_subnet_cidr, 0))
+    error_message = "ansible_management_subnet_cidr must be an IPv4 CIDR block (plan also checks that it lies inside vnet_cidr and overlaps no other subnet)."
   }
 }

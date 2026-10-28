@@ -11,7 +11,7 @@ output "secret_name" {
 }
 
 output "subnet_cidrs" {
-  description = "Every subnet by name, including client and infra."
+  description = "Every subnet by name, including client, infra and ansible-management."
   value       = module.estate.subnet_cidrs
 }
 

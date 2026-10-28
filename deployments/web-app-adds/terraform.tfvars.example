@@ -3,8 +3,9 @@
 #
 # The three-tier Service Desk of deployments/web-app on the Linux distro of
 # your choice (section 4), plus an Active Directory forest (section 5): a
-# forest root DC and a read-only DC. The client has a subnet of its own; the
-# Ansible control node and both DCs share the "infra" subnet (section 3).
+# forest root DC and a read-only DC. The client, the two DCs ("infra") and
+# the Ansible control node ("ansible-management") each have a subnet of
+# their own (section 3).
 # 8 VMs: web, middleware, db, client, dc, rodc, the bastion and the Ansible
 # control node.
 #
@@ -66,19 +67,22 @@ tags = {
 # 3. Network
 # -----------------------------------------------------------------------------
 
-vnet_cidr = "10.193.0.0/16"   # /24 subnets at offsets .0, .10, .20, .30, .40, .50
+vnet_cidr = "10.193.0.0/16"   # /24 subnets at offsets .0, .10, .20, .30, .40, .50, .60
 
 # Where each VM goes (every subnet is a /24 of vnet_cidr):
-#   public       .0    bastion
-#   private-app  .10   web, middleware, db
-#   private-eks  .20   reserved, empty
-#   management   .30   reserved, empty
-#   client       .40   client
-#   infra        .50   Ansible control node, dc (.50.10), rodc (.50.12)
-# The two below override the client and infra blocks; null = the offsets
-# above. The infra block must hold host .12 (a /28 or larger).
-client_subnet_cidr = null   # null = 10.193.40.0/24
-infra_subnet_cidr  = null   # null = 10.193.50.0/24
+#   public              .0    bastion
+#   private-app         .10   web, middleware, db
+#   private-eks         .20   reserved, empty
+#   management          .30   reserved, empty
+#   client              .40   client
+#   infra               .50   dc (.50.10), rodc (.50.12)
+#   ansible-management  .60   Ansible control node
+# The three below override the client, infra and ansible-management blocks;
+# null = the offsets above. The infra block must hold host .12 (a /28 or
+# larger).
+client_subnet_cidr             = null   # null = 10.193.40.0/24
+infra_subnet_cidr              = null   # null = 10.193.50.0/24
+ansible_management_subnet_cidr = null   # null = 10.193.60.0/24
 
 # Azure Private DNS zone, auto-registering every VM. "" creates none. It must
 # NOT be named like the AD forest (plan fails if it is): a private zone of the

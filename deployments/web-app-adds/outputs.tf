@@ -77,7 +77,7 @@ output "linux_os" {
 }
 
 output "subnet_cidrs" {
-  description = "Every subnet by name, including client and infra (control node and domain controllers)."
+  description = "Every subnet by name, including client, infra (domain controllers) and ansible-management (control node)."
   value       = module.estate.subnet_cidrs
 }
 

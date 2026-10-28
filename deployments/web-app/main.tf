@@ -4,10 +4,11 @@
 # which is why the MariaDB-only ZMS microservices do not deploy here.
 #
 # Subnets (default VNet 10.191.0.0/16):
-#   public       .0/24   bastion
-#   private-app  .10/24  web, middleware, db
-#   client       .40/24  client
-#   infra        .50/24  Ansible control node
+#   public              .0/24   bastion
+#   private-app         .10/24  web, middleware, db
+#   client              .40/24  client
+#   infra               .50/24  infrastructure services (nothing placed yet)
+#   ansible-management  .60/24  Ansible control node
 # plus the reserved private-eks (.20) and management (.30) tiers every estate
 # has; nothing is placed in them here. Every subnet keeps the flat model
 # (AllowVnetInBound) and the NAT Gateway, so the client still reaches the web
@@ -31,6 +32,10 @@ locals {
       offset = var.infra_subnet_cidr == null ? 50 : null
       cidr   = var.infra_subnet_cidr
     }
+    "ansible-management" = {
+      offset = var.ansible_management_subnet_cidr == null ? 60 : null
+      cidr   = var.ansible_management_subnet_cidr
+    }
   }
 }
 
@@ -53,7 +58,7 @@ module "estate" {
   vm_zones              = var.vm_zones
 
   extra_subnets  = local.extra_subnets
-  control_subnet = "infra"
+  control_subnet = "ansible-management"
 
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch

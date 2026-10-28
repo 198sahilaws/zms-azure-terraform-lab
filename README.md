@@ -45,10 +45,10 @@ Steps 1-7 and 9 of 9 are written: all four ported deployments exist, plus `web-a
 | Deployment | Environment | VNet | Builds | Private DNS zone |
 | --- | --- | --- | --- | --- |
 | `deployments/adds` | `adds` | 10.192.0.0/16 | 5 Windows (dc, adc, rodc, client, fileshare), Windows bastion (default `bastion_type`), control node: 7 VMs | none (the DCs own `alcor.co.in`) |
-| `deployments/web-app` | `webapp` | 10.191.0.0/16 | 4 Ubuntu (web, middleware, db, client), Linux bastion, control node: 6 VMs. The client is in its own `client` subnet (10.191.40.0/24), the control node in `infra` (10.191.50.0/24) | `webapp.internal.local` (tfvars example: `alcor.co.in`, as committed on AWS) |
+| `deployments/web-app` | `webapp` | 10.191.0.0/16 | 4 Ubuntu (web, middleware, db, client), Linux bastion, control node: 6 VMs. The client is in its own `client` subnet (10.191.40.0/24), the control node in `ansible-management` (10.191.60.0/24); `infra` (10.191.50.0/24) is kept empty for infrastructure services | `webapp.internal.local` (tfvars example: `alcor.co.in`, as committed on AWS) |
 | `deployments/custom` | `dev` | 10.0.0.0/16 | Every estate input exposed. Defaults: 2 Ubuntu (web, db), 2 Windows (dc, client), Linux bastion, control node: 6 VMs | `internal.example.local` |
 | `deployments/multi-environment-ring-fencing` | `ringfence` | 10.90.0.0/16 | 3 rings (prod, uat, dev) x 4 Ubuntu tiers (web, middleware, db, client), shared Linux bastion, control node: 14 VMs | `ringfence.internal.local` (tfvars example: `alcor.co.in`) |
-| `deployments/web-app-adds` | `webappad` | 10.193.0.0/16 | The `web-app` Service Desk on Ubuntu 22.04/24.04/26.04, RHEL 8/9/10 or SLES 15/16 (`linux_distro`, `linux_os_version`, per tier `tier_os`), plus 2 Windows (dc, rodc) for the forest you name in `ad_domain_name` (prompted if unset), Linux bastion, control node: 8 VMs. The client is in its own `client` subnet (10.193.40.0/24); the control node and both DCs share `infra` (10.193.50.0/24, DCs .10 and .12) | `webappad.internal.local` (must differ from the forest) |
+| `deployments/web-app-adds` | `webappad` | 10.193.0.0/16 | The `web-app` Service Desk on Ubuntu 22.04/24.04/26.04, RHEL 8/9/10 or SLES 15/16 (`linux_distro`, `linux_os_version`, per tier `tier_os`), plus 2 Windows (dc, rodc) for the forest you name in `ad_domain_name` (prompted if unset), Linux bastion, control node: 8 VMs. The client is in its own `client` subnet (10.193.40.0/24), both DCs in `infra` (10.193.50.0/24, DCs .10 and .12) and the control node in `ansible-management` (10.193.60.0/24) | `webappad.internal.local` (must differ from the forest) |
 
 ### Configuring a deployment
 
@@ -58,12 +58,12 @@ Each deployment's `terraform.tfvars.example` lists every setting with its defaul
 | --- | --- |
 | 1. Azure | `subscription_id`, `location` |
 | 2. Naming and tags | `name_prefix`, `environment`, `project`, `owner`, `cost_center`, `tags` (custom; `ManagedBy` and the VM contract tags cannot be overridden) |
-| 3. Network | `vnet_cidr`, `bastion_allowed_cidrs` (required), `private_dns_zone_name` (not `adds`); `web-app` and `web-app-adds` also `client_subnet_cidr`, `infra_subnet_cidr` |
+| 3. Network | `vnet_cidr`, `bastion_allowed_cidrs` (required), `private_dns_zone_name` (not `adds`); `web-app` and `web-app-adds` also `client_subnet_cidr`, `infra_subnet_cidr`, `ansible_management_subnet_cidr` |
 | 4. Bastion | `bastion_type`: `linux`, `windows`, `both` or `none` |
 | 5. Instance types | `vm_size` (default), `vm_sizes` (per instance: host keys plus `ansible_control`, `bastion`, `windows_bastion`; in the ring fence also a tier key such as `web`) |
 | 6. Availability zones | `availability_zones` (empty = none), `vm_zones` (per-instance override, `""` = no zone) |
 | 7. Control node | `control_repo_url`, `control_repo_branch`, `reconverge_minutes` |
-| 8+. Deployment-specific | `custom`: `linux_hosts`, `windows_hosts` and advanced settings; ring fence: `environments`, `tier_os`, `blocked_egress_rings`; `web-app-adds`: `linux_distro`, `linux_os_version`, `tier_os`, `ad_domain_name`, `ad_netbios_name`, `client_subnet_cidr`, `infra_subnet_cidr` (its example numbers these sections 4-5 and shifts the rest) |
+| 8+. Deployment-specific | `custom`: `linux_hosts`, `windows_hosts` and advanced settings; ring fence: `environments`, `tier_os`, `blocked_egress_rings`; `web-app-adds`: `linux_distro`, `linux_os_version`, `tier_os`, `ad_domain_name`, `ad_netbios_name`, `client_subnet_cidr`, `infra_subnet_cidr`, `ansible_management_subnet_cidr` (its example numbers these sections 4-5 and shifts the rest) |
 
 Passwords go in `secrets.auto.tfvars`: copy the deployment's `secrets.auto.tfvars.example`, which lists only the passwords that deployment uses and what each is for. `terraform plan` shows the resolved size and zone of every VM in the `instances` output.
 

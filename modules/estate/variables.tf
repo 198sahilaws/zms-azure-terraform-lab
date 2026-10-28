@@ -78,7 +78,7 @@ variable "windows_subnet" {
 }
 
 variable "control_subnet" {
-  description = "Subnet for the Ansible control node: a tier name or an extra_subnets name (web-app and web-app-adds use their \"infra\" subnet). Moving it changes the node's private IP; nothing addresses the node by IP, so Ansible keeps working."
+  description = "Subnet for the Ansible control node: a tier name or an extra_subnets name (web-app and web-app-adds use their \"ansible-management\" subnet). Moving it changes the node's private IP; nothing addresses the node by IP, so Ansible keeps working."
   type        = string
   default     = "management"
 
