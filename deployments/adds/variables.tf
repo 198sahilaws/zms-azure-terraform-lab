@@ -190,6 +190,28 @@ variable "zms_app_db_password" {
   sensitive   = true
 }
 
+variable "ad_domain_name" {
+  description = "DNS name of the AD forest the domain controllers build, e.g. corp.example.com. Default safemarch.local. Changing it after the forest exists does NOT rename the domain (Ansible only builds a forest once); rebuild the Windows VMs instead."
+  type        = string
+  default     = "safemarch.local"
+
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$", var.ad_domain_name)) && length(var.ad_domain_name) <= 64
+    error_message = "ad_domain_name must be a lowercase DNS name with at least two labels and at most 64 characters, e.g. corp.example.com (a single-label name such as \"corp\" is not supported by AD DS)."
+  }
+}
+
+variable "ad_netbios_name" {
+  description = "NetBIOS name of the domain. Empty (default) uses the first label of ad_domain_name in upper case, cut to 15 characters (safemarch.local -> SAFEMARCH)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.ad_netbios_name == "" || can(regex("^[A-Z0-9][A-Z0-9-]{0,14}$", var.ad_netbios_name))
+    error_message = "ad_netbios_name must be 1-15 uppercase letters, digits or hyphens."
+  }
+}
+
 variable "domain_join_username" {
   description = "Domain-join account (domain_join_username). Leave empty to use the Windows admin account (windows_admin_username), which the forest root DC carries into the domain and Ansible makes a Domain Admin. If you name that same account here, domain_join_password must equal windows_admin_password (terraform plan warns otherwise)."
   type        = string

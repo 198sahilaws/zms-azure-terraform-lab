@@ -42,6 +42,14 @@ output "private_key_path" {
   value = module.estate.private_key_path
 }
 
+output "ad_domain" {
+  description = "The forest Ansible builds (ADDomain / ADNetBIOS tags on every Windows VM)."
+  value = {
+    dns_name     = var.ad_domain_name
+    netbios_name = local.ad_netbios_name
+  }
+}
+
 output "connection_details" {
   description = "Also written to connection-details.txt here."
   value       = module.estate.connection_details

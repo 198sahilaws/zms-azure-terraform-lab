@@ -3,7 +3,8 @@
 #
 # The Active Directory lab: 5 Windows Server 2022 VMs (dc, adc, rodc,
 # client, share), a bastion and the Ansible control node. The domain
-# controllers own DNS for alcor.co.in, so no Azure Private DNS zone is built.
+# controllers own DNS for the forest (ad_domain_name, section 8; default
+# safemarch.local), so no Azure Private DNS zone is built.
 #
 # Copy to terraform.tfvars (git-ignored) and edit. Every setting is shown with
 # its default value, so the file documents the whole deployment; delete any
@@ -169,3 +170,15 @@ vm_zones = {
 control_repo_url    = "https://github.com/198sahilaws/zms-azure-ansible-lab.git"   # "" = no automation
 control_repo_branch = "main"
 reconverge_minutes  = 60
+
+# -----------------------------------------------------------------------------
+# 8. Active Directory forest
+#
+# Ansible builds the forest on the dc on its first converge after apply, then
+# promotes adc and rodc and joins client and share to it. It must be a DNS
+# name with at least two labels. The forest is built once: changing the name
+# later does not rename it (rebuild the Windows VMs instead).
+# -----------------------------------------------------------------------------
+
+ad_domain_name  = "safemarch.local"
+ad_netbios_name = ""   # "" = first label in upper case, max 15 chars (SAFEMARCH)

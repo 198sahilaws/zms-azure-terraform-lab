@@ -1,6 +1,7 @@
 # deployments/adds: the Active Directory lab. 7 VMs, as on AWS:
 # 5 x Windows Server 2022 (dc, adc, rodc, client, fileshare), the Windows RDP
-# bastion and the Ansible control node.
+# bastion and the Ansible control node. The forest is ad_domain_name
+# (default safemarch.local).
 
 locals {
   # Fixed at the deployment boundary, as on AWS. Exactly one dc: windows-adds
@@ -14,6 +15,12 @@ locals {
     client = { role = "client" }
     share  = { role = "fileshare" }
   }
+
+  # NetBIOS name: given, or the first DNS label upper-cased and cut to 15
+  # characters (safemarch.local -> SAFEMARCH), without a trailing hyphen.
+  ad_netbios_name = (var.ad_netbios_name != "" ? var.ad_netbios_name
+    : replace(upper(substr(split(".", var.ad_domain_name)[0], 0, 15)), "/-+$/", "")
+  )
 }
 
 module "estate" {
@@ -52,7 +59,15 @@ module "estate" {
   create_linux_bastion   = contains(["linux", "both"], var.bastion_type)
   create_windows_bastion = contains(["windows", "both"], var.bastion_type)
 
+  # The forest. publish_ad_domain tags every Windows VM (dc, adc, rodc,
+  # client, share) with ADDomain / ADNetBIOS, which the Ansible AD plays read
+  # to build the forest, promote the other DCs and join the members. Without
+  # the tags they fall back to their built-in alcor.co.in.
+  ad_domain_name    = var.ad_domain_name
+  ad_netbios_name   = local.ad_netbios_name
+  publish_ad_domain = true
+
   # No Azure Private DNS zone: the domain controllers are authoritative for
-  # alcor.co.in, and a private zone of the same name would shadow them.
+  # ad_domain_name, and a private zone of the same name would shadow them.
   private_dns_zone_name = ""
 }
