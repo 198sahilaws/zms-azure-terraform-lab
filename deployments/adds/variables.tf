@@ -97,7 +97,7 @@ variable "bastion_type" {
 variable "vm_size" {
   description = "Default VM size for every instance vm_sizes does not set. Must support encryption at host and Trusted Launch in the region."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "vm_sizes" {
@@ -149,10 +149,19 @@ variable "windows_admin_password" {
 }
 
 variable "dsrm_password" {
-  description = "AD DSRM password."
+  description = "AD DSRM (Directory Services Restore Mode) password for every domain controller (dc, adc, rodc). Required: this deployment always builds a forest, and the Ansible windows-adds, -adc and -rodc plays stop without it. Put it in secrets.auto.tfvars."
   type        = string
   default     = ""
   sensitive   = true
+
+  # The DCs enforce the default domain password policy on it.
+  validation {
+    condition = (
+      length(var.dsrm_password) >= 8 &&
+      length([for re in ["[a-z]", "[A-Z]", "[0-9]", "[\\W_]"] : re if can(regex(re, var.dsrm_password))]) >= 3
+    )
+    error_message = "dsrm_password is required (this deployment always builds a forest): at least 8 characters with 3 of lowercase, uppercase, digit, symbol (the Windows domain password policy). Set it in secrets.auto.tfvars."
+  }
 }
 
 variable "domain_join_password" {

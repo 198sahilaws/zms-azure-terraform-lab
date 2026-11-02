@@ -165,7 +165,7 @@ variable "image" {
 variable "default_size" {
   description = "VM size when a host sets none."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "os_disk_storage_account_type" {

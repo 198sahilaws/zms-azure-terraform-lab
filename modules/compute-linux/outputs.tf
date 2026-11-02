@@ -25,7 +25,7 @@ output "hosts" {
       name           = h.name
       private_ip     = azurerm_network_interface.this[k].private_ip_address
       distro         = h.distro
-      os_version     = h.distro == "ubuntu" ? "24.04" : h.os_version
+      os_version     = coalesce(h.os_version, "24.04") # Ubuntu may omit it (24.04); rhel and sles always set it
       role           = h.role
       admin_username = h.admin
     }

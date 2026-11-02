@@ -97,7 +97,7 @@ variable "bastion_type" {
 variable "vm_size" {
   description = "Default VM size for every instance vm_sizes does not set. Must support encryption at host and Trusted Launch in the region."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "vm_sizes" {

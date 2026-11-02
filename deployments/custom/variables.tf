@@ -97,7 +97,7 @@ variable "bastion_type" {
 variable "vm_size" {
   description = "Default VM size for every instance vm_sizes does not set. Must support encryption at host and Trusted Launch in the region."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "vm_sizes" {
@@ -149,10 +149,21 @@ variable "windows_admin_password" {
 }
 
 variable "dsrm_password" {
-  description = "AD DSRM password."
+  description = "AD DSRM (Directory Services Restore Mode) password for every domain controller. Required when windows_hosts has a dc, adc or rodc: the Ansible windows-adds, -adc and -rodc plays stop without it. Put it in secrets.auto.tfvars."
   type        = string
   default     = ""
   sensitive   = true
+
+  # Cross-variable validation needs Terraform 1.9+ (versions.tf requires it).
+  validation {
+    condition = (
+      length([for h in values(var.windows_hosts) : h if contains(["dc", "adc", "rodc"], h.role)]) == 0 || (
+        length(var.dsrm_password) >= 8 &&
+        length([for re in ["[a-z]", "[A-Z]", "[0-9]", "[\\W_]"] : re if can(regex(re, var.dsrm_password))]) >= 3
+      )
+    )
+    error_message = "windows_hosts has a domain controller, so dsrm_password is required: at least 8 characters with 3 of lowercase, uppercase, digit, symbol (the Windows domain password policy). Set it in secrets.auto.tfvars."
+  }
 }
 
 variable "domain_join_password" {

@@ -97,8 +97,8 @@ bastion_type = "linux"
 #
 #   Intel (fallback)   RAM    Linux  Windows  Use for
 #   Standard_B2ts_v2   1 GiB  0.011  0.020    Linux bastion; Ubuntu client
-#   Standard_B2ls_v2   4 GiB  0.045  0.054    control node, Linux tiers, all Windows
-#   Standard_B2s_v2    8 GiB  0.090  0.099    the default below; 8 GiB hosts
+#   Standard_B2ls_v2   4 GiB  0.045  0.054    the default below; control node, Linux tiers, all Windows
+#   Standard_B2s_v2    8 GiB  0.090  0.099    only if a host needs 8 GiB
 #   Standard_D2ls_v5   4 GiB  0.085  0.177    non-burstable
 #   Standard_D2s_v5    8 GiB  0.101  0.193    non-burstable
 #
@@ -114,16 +114,16 @@ bastion_type = "linux"
 # do not configure.
 # -----------------------------------------------------------------------------
 
-vm_size = "Standard_B2s_v2"
+vm_size = "Standard_B2ls_v2"
 
 vm_sizes = {
-  ansible_control = "Standard_B2s_v2"   # suggested: Standard_B2als_v2 (Intel: B2ls_v2)
-  bastion         = "Standard_B2s_v2"   # Linux; suggested: Standard_B2ats_v2 (Intel: B2ts_v2)
-  windows_bastion = "Standard_B2s_v2"   # suggested: Standard_B2als_v2 (Intel: B2ls_v2)
-  web             = "Standard_B2s_v2"   # every ring's web tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
-  middleware      = "Standard_B2s_v2"   # every ring's middleware tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
-  db              = "Standard_B2s_v2"   # every ring's db tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
-  client          = "Standard_B2s_v2"   # every ring's client tier; suggested: Standard_B2ats_v2 on Ubuntu, else B2als_v2
+  ansible_control = "Standard_B2ls_v2"   # suggested: Standard_B2als_v2 (Intel: B2ls_v2)
+  bastion         = "Standard_B2ls_v2"   # Linux; suggested: Standard_B2ats_v2 (Intel: B2ts_v2)
+  windows_bastion = "Standard_B2ls_v2"   # suggested: Standard_B2als_v2 (Intel: B2ls_v2)
+  web             = "Standard_B2ls_v2"   # every ring's web tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
+  middleware      = "Standard_B2ls_v2"   # every ring's middleware tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
+  db              = "Standard_B2ls_v2"   # every ring's db tier; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
+  client          = "Standard_B2ls_v2"   # every ring's client tier; suggested: Standard_B2ats_v2 on Ubuntu, else B2als_v2
   # "prod-db"     = "Standard_B2as_v2"   # one ring host; wins over the tier key
 }
 

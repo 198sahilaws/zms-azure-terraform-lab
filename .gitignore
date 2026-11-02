@@ -13,8 +13,10 @@ crash.*.log
 *.tfplan
 tfplan
 
-# Secret variable files. Non-secret terraform.tfvars may be committed, as in
-# the AWS repo; passwords go in one of these instead.
+# Secret variable files: passwords go in one of these, never in
+# terraform.tfvars. terraform.tfvars is ignored as well (below): it holds your
+# own CIDRs, sizes and owner tags; the committed *.tfvars.example files
+# document every setting instead.
 secrets.auto.tfvars
 *.secrets.tfvars
 

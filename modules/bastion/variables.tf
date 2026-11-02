@@ -59,7 +59,7 @@ variable "admin_username" {
 variable "size" {
   description = "VM size."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "image" {

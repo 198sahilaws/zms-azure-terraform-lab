@@ -139,7 +139,7 @@ variable "images" {
 variable "default_size" {
   description = "VM size when a host sets none. Must support encryption at host and Trusted Launch if those are enabled."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "os_disk_storage_account_type" {

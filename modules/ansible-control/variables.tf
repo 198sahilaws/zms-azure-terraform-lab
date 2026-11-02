@@ -38,7 +38,7 @@ variable "private_ip" {
 variable "size" {
   description = "VM size. Must support encryption at host and Trusted Launch if those are enabled."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "image" {

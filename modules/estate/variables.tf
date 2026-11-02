@@ -148,7 +148,7 @@ variable "ad_netbios_name" {
 variable "vm_size" {
   description = "Default size for every VM that vm_sizes (and a host's own size) does not set. Must support encryption at host and Trusted Launch."
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_B2ls_v2"
 }
 
 variable "vm_sizes" {
