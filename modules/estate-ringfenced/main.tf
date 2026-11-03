@@ -4,9 +4,10 @@
 #
 # On AWS the fence was one lever inside compute-ubuntu (narrow vpc_cidr to the
 # ring, re-admit the shared /24s via trusted_cidrs), which is why rings could
-# only be Ubuntu. Here the fence lives entirely in network-ringfence's NSGs,
-# so compute-linux needs no ring awareness beyond a per-host subnet and the
-# AppEnv tag, and any distro works (var.tier_os).
+# only be Ubuntu. Here the ring NSGs are open to the whole VNet (no network
+# fence, see network-ringfence), so compute-linux needs no ring awareness
+# beyond a per-host subnet and the AppEnv tag, and any distro works
+# (var.tier_os).
 
 resource "random_string" "suffix" {
   length  = 5
@@ -76,8 +77,6 @@ module "secrets" {
   domain_join_password    = var.domain_join_password
   mysql_root_password     = var.mysql_root_password
   servicedesk_db_password = var.servicedesk_db_password
-  samba_password          = var.samba_password
-  zms_app_db_password     = var.zms_app_db_password
 }
 
 module "network" {
@@ -272,7 +271,8 @@ module "dns" {
 }
 
 # ---------------------------------------------------------------------------
-# Operator files: connection details (shared template) and the fence check.
+# Operator files: connection details (shared template) and the ring
+# reachability check.
 # ---------------------------------------------------------------------------
 
 locals {

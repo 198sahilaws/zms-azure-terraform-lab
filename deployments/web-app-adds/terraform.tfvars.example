@@ -199,6 +199,14 @@ vm_sizes = {
   rodc            = "Standard_B2ls_v2"   # Windows RODC; suggested: Standard_B2als_v2 (Intel: B2ls_v2)
 }
 
+# Encryption at host and Trusted Launch (Secure Boot + vTPM) on every VM.
+# Every size in the table above supports both. Set encryption_at_host_enabled
+# = false only if the subscription cannot register the EncryptionAtHost
+# feature (README, Prerequisites); changing it after apply restarts every VM.
+# Changing trusted_launch after apply REPLACES every VM.
+encryption_at_host_enabled = true
+trusted_launch             = true
+
 # -----------------------------------------------------------------------------
 # 8. Availability zones
 #

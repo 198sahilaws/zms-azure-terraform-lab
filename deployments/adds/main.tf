@@ -41,6 +41,9 @@ module "estate" {
   availability_zones    = var.availability_zones
   vm_zones              = var.vm_zones
 
+  encryption_at_host_enabled = var.encryption_at_host_enabled
+  trusted_launch             = var.trusted_launch
+
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch
   reconverge_minutes  = var.reconverge_minutes
@@ -52,8 +55,6 @@ module "estate" {
   domain_join_password    = var.domain_join_password
   mysql_root_password     = var.mysql_root_password
   servicedesk_db_password = var.servicedesk_db_password
-  samba_password          = var.samba_password
-  zms_app_db_password     = var.zms_app_db_password
 
   windows_hosts          = local.windows_hosts
   create_linux_bastion   = contains(["linux", "both"], var.bastion_type)

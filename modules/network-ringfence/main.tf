@@ -1,27 +1,24 @@
 # One VNet split into a shared admin block and 2-3 environment rings,
-# ported from the AWS `network-ringfence` module. Same address plan, same
-# flat routing (every ring can route to every other ring), and the fence is
-# entirely in the NSGs.
+# ported from the AWS `network-ringfence` module. Same address plan and
+# flat routing (every ring can route to every other ring).
 #
-# THE INVERSION (source doc section 19, item 4). On AWS the fence worked by
-# omission: a ring's security groups admitted only that ring's /20 plus the
-# shared /24s, and everything else was denied implicitly. Azure NSGs start
-# with AllowVnetInBound (priority 65000), which admits the whole VNet before
-# the implicit deny. So each ring NSG must deny the VNet explicitly:
+# NO NETWORK FENCE (changed 2026-11-03). Every ring NSG keeps only Azure's
+# default rules, so AllowVnetInBound (priority 65000) admits the whole VNet:
+# every ring accepts all ports from every other ring, the shared bastion and
+# control node, exactly like the flat subnets of the other deployments.
+# Separating the rings is left to a host-level policy (ZMS microsegmentation)
+# rather than to the NSGs. Until 2026-11-03 each ring NSG denied the rest of
+# the VNet at priority 4000 (allow own /20 at 100, shared /24s at 110).
 #
-#   100  Allow  from this ring's /20           (all ports, as on AWS)
-#   110  Allow  from the shared public and management /24s
-#             (the AWS trusted_cidrs: bastion and control node)
-#   4000 Deny   from the whole VNet            (every other ring)
-#   65000 AllowVnetInBound (Azure default, now unreachable from the VNet)
-#
-# The fence is inbound-only and inter-ring only, as on AWS: inside a ring all
-# four tiers accept all ports from each other.
+# The rings stay distinct where it still matters: one /20 and one subnet per
+# tier per ring, one NSG and one route table per ring (so per-ring rules or
+# blocked_egress_rings can be added without re-plumbing), and the AppEnv tag
+# that Ansible uses to keep each ring's application wired to itself.
 #
 # Differences from AWS: one subnet per tier per ring (Azure subnets are not
 # zone-scoped, so az_count is gone); one NSG per ring shared by its four tier
-# subnets (the rules are identical per tier); subnets cannot be tagged, so
-# AppEnv and Tier go on the NSGs and route tables.
+# subnets; subnets cannot be tagged, so AppEnv and Tier go on the NSGs and
+# route tables.
 
 locals {
   tiers = ["web", "middleware", "db", "client"]
@@ -108,44 +105,11 @@ resource "azurerm_network_security_group" "ring" {
   resource_group_name = var.resource_group_name
   tags                = merge(var.tags, { AppEnv = each.key })
 
-  security_rule {
-    name                       = "allow-ring-${each.key}"
-    description                = "All traffic from inside the ${each.key} ring"
-    priority                   = 100
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "*"
-    source_port_range          = "*"
-    destination_port_range     = "*"
-    source_address_prefix      = each.value
-    destination_address_prefix = each.value
-  }
-
-  security_rule {
-    name                       = "allow-shared-admin"
-    description                = "Bastion and control node subnets (the AWS trusted_cidrs)"
-    priority                   = 110
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "*"
-    source_port_range          = "*"
-    destination_port_range     = "*"
-    source_address_prefixes    = [local.public_cidr, local.management_cidr]
-    destination_address_prefix = each.value
-  }
-
-  security_rule {
-    name                       = "deny-other-rings"
-    description                = "The fence: overrides AllowVnetInBound for the rest of the VNet"
-    priority                   = 4000
-    direction                  = "Inbound"
-    access                     = "Deny"
-    protocol                   = "*"
-    source_port_range          = "*"
-    destination_port_range     = "*"
-    source_address_prefix      = var.vnet_cidr
-    destination_address_prefix = "*"
-  }
+  # No custom rules: the ring is open to the whole VNet through Azure's
+  # default AllowVnetInBound, like every other subnet. An explicit empty list,
+  # not an omitted block: security_rule is optional AND computed in azurerm,
+  # so leaving it out would keep any rules a previous apply created.
+  security_rule = []
 }
 
 resource "azurerm_subnet_network_security_group_association" "public" {

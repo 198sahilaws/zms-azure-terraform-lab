@@ -2,8 +2,9 @@
 # deployments/multi-environment-ring-fencing : terraform.tfvars.example
 #
 # Ring fencing: 2-3 application rings (default prod, uat, dev) of four
-# hosts each (web, middleware, db, client), fenced from each other by NSGs,
-# plus a shared bastion and the Ansible control node.
+# hosts each (web, middleware, db, client) in their own subnets, plus a
+# shared bastion and the Ansible control node. The ring NSGs are open to the
+# whole VNet (no network fence); separate the rings with host-level policy.
 #
 # Copy to terraform.tfvars (git-ignored) and edit. Every setting is shown with
 # its default value, so the file documents the whole deployment; delete any
@@ -126,6 +127,14 @@ vm_sizes = {
   client          = "Standard_B2ls_v2"   # every ring's client tier; suggested: Standard_B2ats_v2 on Ubuntu, else B2als_v2
   # "prod-db"     = "Standard_B2as_v2"   # one ring host; wins over the tier key
 }
+
+# Encryption at host and Trusted Launch (Secure Boot + vTPM) on every VM.
+# Every size in the table above supports both. Set encryption_at_host_enabled
+# = false only if the subscription cannot register the EncryptionAtHost
+# feature (README, Prerequisites); changing it after apply restarts every VM.
+# Changing trusted_launch after apply REPLACES every VM.
+encryption_at_host_enabled = true
+trusted_launch             = true
 
 # -----------------------------------------------------------------------------
 # 6. Availability zones

@@ -57,7 +57,7 @@ output "verify_control_node" {
 }
 
 output "verify_ring_fence" {
-  description = "Runs verify-ring-fence.sh from the control node (expect all OPEN) and from the first host of every ring (expect own ring OPEN, others BLOCKED)."
+  description = "Runs verify-ring-fence.sh from the control node and from the web host of every ring. With the open ring NSGs every probe should be OPEN."
   value = join("; ", concat(
     module.estate.control_node == null ? [] : ["az vm run-command invoke -g ${module.estate.resource_group_name} -n ${module.estate.control_node.name} --command-id RunShellScript --scripts '@verify-ring-fence.sh' --query \"value[0].message\" -o tsv"],
     [for env in var.environments : "az vm run-command invoke -g ${module.estate.resource_group_name} -n ${module.estate.ring_vm_names["${env}-web"]} --command-id RunShellScript --scripts '@verify-ring-fence.sh' --query \"value[0].message\" -o tsv"]

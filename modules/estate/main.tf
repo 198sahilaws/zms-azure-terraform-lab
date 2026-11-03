@@ -1,4 +1,4 @@
-# One estate: everything a flat deployment (adds, web-app, custom) builds.
+# One estate: everything a flat deployment (adds, web-app, web-app-adds) builds.
 # Ported from the AWS modules/estate, which composed thirteen leaf modules.
 #
 # Order of trust: identities and role assignments are created before any VM,
@@ -119,8 +119,6 @@ module "secrets" {
   domain_join_password    = var.domain_join_password
   mysql_root_password     = var.mysql_root_password
   servicedesk_db_password = var.servicedesk_db_password
-  samba_password          = var.samba_password
-  zms_app_db_password     = var.zms_app_db_password
 }
 
 module "network" {

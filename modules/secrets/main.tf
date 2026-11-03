@@ -1,4 +1,4 @@
-# One Key Vault per estate holding one secret: a JSON document with ten keys.
+# One Key Vault per estate holding one secret: a JSON document with eight keys.
 # Replaces the AWS Secrets Manager secret. The consolidated-document pattern
 # and the "look up one field at a time" convention in Ansible carry over as is.
 #
@@ -54,7 +54,7 @@ resource "time_sleep" "rbac_propagation" {
 }
 
 locals {
-  # Exactly these ten keys. Every key has an Ansible consumer; keep this list
+  # Exactly these eight keys. Every key has an Ansible consumer; keep this list
   # and the Ansible lookups in step.
   ansible_credentials = {
     ssh_private_key         = var.ssh_private_key
@@ -65,8 +65,6 @@ locals {
     domain_join_password    = var.domain_join_password
     mysql_root_password     = var.mysql_root_password
     servicedesk_db_password = var.servicedesk_db_password
-    samba_password          = var.samba_password
-    zms_app_db_password     = var.zms_app_db_password
   }
 
   # Plain list for the secret_keys output: keys() over the map above would
@@ -76,12 +74,10 @@ locals {
     "domain_join_username",
     "dsrm_password",
     "mysql_root_password",
-    "samba_password",
     "servicedesk_db_password",
     "ssh_private_key",
     "winrm_password",
     "winrm_username",
-    "zms_app_db_password",
   ]
 }
 

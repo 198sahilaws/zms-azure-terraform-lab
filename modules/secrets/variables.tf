@@ -74,7 +74,7 @@ variable "reader_principal_id" {
 }
 
 # ---------------------------------------------------------------------------
-# Secret content: the consolidated Ansible credentials document (10 keys)
+# Secret content: the consolidated Ansible credentials document (8 keys)
 # ---------------------------------------------------------------------------
 
 variable "populate_ansible_secret" {
@@ -142,22 +142,6 @@ variable "mysql_root_password" {
 
 variable "servicedesk_db_password" {
   description = "Service Desk sdapp account password. Ansible falls back to mysql_root_password when empty."
-  type        = string
-  sensitive   = true
-  default     = ""
-  nullable    = false
-}
-
-variable "samba_password" {
-  description = "Samba share password (linux-fileshare)."
-  type        = string
-  sensitive   = true
-  default     = ""
-  nullable    = false
-}
-
-variable "zms_app_db_password" {
-  description = "ZMS microservices zmsapp account password. New tenth key: on AWS this silently fell back to mysql_root_password. The Ansible roles must be updated to read it."
   type        = string
   sensitive   = true
   default     = ""

@@ -4,7 +4,7 @@
 #
 # Dropped from AWS, with reasons:
 #   - Per-module security group and trusted_cidrs: subnet NSGs carry the flat
-#     model (AllowVnetInBound) and, in network-ringfence, the ring fence.
+#     model (AllowVnetInBound), in network-ringfence as everywhere else.
 #   - metadata_options (IMDSv2): Azure IMDS always requires the Metadata
 #     header and has no setting.
 #   - lifecycle.ignore_changes = [ami]: version = "latest" is stored as the

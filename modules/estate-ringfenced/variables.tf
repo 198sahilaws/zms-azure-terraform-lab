@@ -260,20 +260,6 @@ variable "servicedesk_db_password" {
   default     = ""
 }
 
-variable "samba_password" {
-  description = "Samba password."
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "zms_app_db_password" {
-  description = "ZMS zmsapp password."
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
 variable "write_connection_details" {
   description = "Write connection-details.txt and verify-ring-fence.sh into the deployment directory."
   type        = bool

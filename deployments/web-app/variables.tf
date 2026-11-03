@@ -151,6 +151,18 @@ variable "vm_zones" {
   default     = {}
 }
 
+variable "encryption_at_host_enabled" {
+  description = "Encryption at host on every VM (decision 2). Needs the EncryptionAtHost feature registered on the subscription (README, Prerequisites); set false only where it cannot be. Changing it after apply restarts every VM."
+  type        = bool
+  default     = true
+}
+
+variable "trusted_launch" {
+  description = "Trusted Launch (Secure Boot and vTPM) on every VM. All images in this repo are Gen2 and support it. Changing it after apply REPLACES every VM."
+  type        = bool
+  default     = true
+}
+
 variable "control_repo_url" {
   description = "Ansible repo URL for the control node (the ZMS Azure Ansible repo by default). Set to \"\" for no automation."
   type        = string
@@ -204,20 +216,6 @@ variable "mysql_root_password" {
 
 variable "servicedesk_db_password" {
   description = "Service Desk sdapp password."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "samba_password" {
-  description = "Samba password."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "zms_app_db_password" {
-  description = "ZMS zmsapp password."
   type        = string
   default     = ""
   sensitive   = true

@@ -2,11 +2,11 @@
 # (prod, uat, dev) of four Ubuntu hosts (web, middleware, db, client), plus a
 # shared Linux bastion and the Ansible control node.
 #
-# The fence is in the ring NSGs (modules/network-ringfence): a host accepts
-# traffic from its own ring and from the shared bastion/control subnets, and
-# nothing from other rings. Built but never applied on AWS, so there is no
-# live behaviour to match, only the intent: run verify-ring-fence.sh after
-# the first apply.
+# No network fence: every ring NSG admits the whole VNet (Azure's default
+# AllowVnetInBound), so the rings, the bastion and the control node all reach
+# each other on every port. Separating the rings is left to host-level policy
+# (ZMS microsegmentation). verify-ring-fence.sh checks that baseline: every
+# ring host reachable from everywhere.
 
 module "estate" {
   source = "../../modules/estate-ringfenced"
@@ -33,6 +33,9 @@ module "estate" {
   availability_zones     = var.availability_zones
   vm_zones               = var.vm_zones
 
+  encryption_at_host_enabled = var.encryption_at_host_enabled
+  trusted_launch             = var.trusted_launch
+
   control_repo_url    = var.control_repo_url
   control_repo_branch = var.control_repo_branch
   reconverge_minutes  = var.reconverge_minutes
@@ -44,6 +47,4 @@ module "estate" {
   domain_join_password    = var.domain_join_password
   mysql_root_password     = var.mysql_root_password
   servicedesk_db_password = var.servicedesk_db_password
-  samba_password          = var.samba_password
-  zms_app_db_password     = var.zms_app_db_password
 }

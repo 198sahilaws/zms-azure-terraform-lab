@@ -40,3 +40,4 @@ terraform.tfvars
 # (*.tftpl) are not matched by these names.
 connection-details.txt
 verify-ring-fence.sh
+.env
