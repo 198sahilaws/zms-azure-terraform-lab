@@ -17,6 +17,9 @@
 #   domain_join_username    = "..."   # optional. Leave BOTH domain_join_* out to
 #   domain_join_password    = "..."   # use the Windows admin account (zmsadmin),
 #                                     # which the forest root makes a Domain Admin.
+#                                     # A different account (e.g. zsroot) is
+#                                     # created by windows-adds.yml with that
+#                                     # password, as a Domain + Enterprise Admin.
 #                                     # If you name zmsadmin here, the password
 #                                     # MUST equal windows_admin_password: the DC
 #                                     # carries the account over with that one.
