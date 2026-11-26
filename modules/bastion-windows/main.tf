@@ -1,9 +1,15 @@
 # Windows RDP bastion in the public subnet, ported from the AWS
 # `bastion-windows` module.
 #
-# Deliberately unmanaged by Ansible, as on AWS: no WinRM bootstrap, and
-# OS = bastion, which produces an os_bastion group with no group_vars and no
-# plays. Role = bastion as on the Linux bastion.
+# Not configured by Ansible: OS = bastion produces an os_bastion group with no
+# group_vars and no converge plays. Role = bastion as on the Linux bastion.
+#
+# WinRM over HTTPS (5986) IS enabled (bootstrap_winrm, default true), with the
+# same winrm-bootstrap.ps1 and Run Command as the Windows workloads, so that the
+# control node can run the flow tests' F5/F6 probes from here
+# (playbooks/flow-bastion.yml in the Ansible repo). That is the only use:
+# converge never targets the bastion. Set bootstrap_winrm = false to keep it
+# fully unmanaged, as on AWS.
 #
 # The AWS <powershell> user-data (local admin, SSM agent, enable RDP) is not
 # needed: Azure creates the admin from admin_username/admin_password, RDP is
@@ -105,4 +111,27 @@ resource "azurerm_windows_virtual_machine" "this" {
   tags = local.tags
 
   depends_on = [azurerm_network_interface_security_group_association.this]
+}
+
+# The workloads' script (modules/compute-windows), not a copy, so there is one
+# version to maintain. Editing it re-runs it here on the next apply, without
+# rebuilding the VM. It reuses an existing self-signed certificate, so a re-run
+# is harmless.
+resource "azurerm_virtual_machine_run_command" "winrm_bootstrap" {
+  count = var.bootstrap_winrm ? 1 : 0
+
+  name               = "winrm-bootstrap"
+  location           = var.location
+  virtual_machine_id = azurerm_windows_virtual_machine.this.id
+
+  source {
+    script = file("${path.module}/../compute-windows/winrm-bootstrap.ps1")
+  }
+
+  parameter {
+    name  = "AdminUser"
+    value = var.admin_username
+  }
+
+  tags = local.tags
 }

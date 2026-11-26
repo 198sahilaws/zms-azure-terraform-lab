@@ -123,3 +123,9 @@ variable "zone" {
     error_message = "zone must be \"1\", \"2\", \"3\" or null."
   }
 }
+
+variable "bootstrap_winrm" {
+  description = "Enable WinRM over HTTPS (5986) on the Windows bastion with the workloads' winrm-bootstrap.ps1, so the Ansible control node can run the flow tests' F5/F6 probes from it. false keeps the bastion fully unmanaged."
+  type        = bool
+  default     = true
+}
