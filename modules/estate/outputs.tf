@@ -107,6 +107,17 @@ output "windows_bastion_public_ip" {
   value = one(module.bastion_windows[*].public_ip)
 }
 
+# Private (public-subnet) IPs of the bastions; null when that bastion is not
+# built. The bastion modules already export private_ip, the estate just never
+# surfaced it.
+output "bastion_private_ip" {
+  value = one(module.bastion[*].private_ip)
+}
+
+output "windows_bastion_private_ip" {
+  value = one(module.bastion_windows[*].private_ip)
+}
+
 # DNS
 output "private_dns_zone_name" {
   value = one(module.dns[*].zone_name)

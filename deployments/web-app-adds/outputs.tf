@@ -104,3 +104,85 @@ output "verify_ad" {
   description = "Lists the domain controllers as AD sees them, via Run Command on the dc (expect two, the rodc with IsReadOnly True). Run after Ansible has promoted both, about 30-45 minutes after apply."
   value       = "az vm run-command invoke -g ${module.estate.resource_group_name} -n ${module.estate.windows_vm_names["dc"]} --command-id RunPowerShellScript --scripts \"Get-ADDomainController -Filter * | Format-Table Name,IPv4Address,IsReadOnly,Site -AutoSize | Out-String -Width 200\" --query \"value[0].message\" -o tsv"
 }
+
+# ---------------------------------------------------------------------------
+# Quick reference: single values, so each one works with
+# `terraform output -raw <name>` in scripts. The bastion public IP and the
+# Key Vault name are the bastion_public_ip and key_vault_name outputs above.
+# ---------------------------------------------------------------------------
+
+output "control_node_private_ip" {
+  description = "Private IP of the Ansible control node (ansible-management subnet), or null when the estate has no control node."
+  value       = try(module.estate.control_node.private_ip, null)
+}
+
+# The four tier keys always exist: local.tiers fixes them, whatever
+# linux_distro / tier_os choose, so direct indexing cannot fail.
+output "web_private_ip" {
+  description = "Private IP of the web server (private-app subnet)."
+  value       = module.estate.linux_hosts["web"].private_ip
+}
+
+output "middleware_private_ip" {
+  description = "Private IP of the middleware server (private-app subnet)."
+  value       = module.estate.linux_hosts["middleware"].private_ip
+}
+
+output "db_private_ip" {
+  description = "Private IP of the database server (private-app subnet)."
+  value       = module.estate.linux_hosts["db"].private_ip
+}
+
+output "client_private_ip" {
+  description = "Private IP of the client (client subnet)."
+  value       = module.estate.linux_hosts["client"].private_ip
+}
+
+output "bastion_private_ip" {
+  description = "Private IP of the Linux SSH bastion (public subnet), or null when bastion_type is windows or none."
+  value       = module.estate.bastion_private_ip
+}
+
+output "windows_bastion_private_ip" {
+  description = "Private IP of the Windows RDP bastion (public subnet), or null when bastion_type is linux or none."
+  value       = module.estate.windows_bastion_private_ip
+}
+
+output "location" {
+  description = "Azure region everything was deployed to, as Azure reports it on the resource group."
+  value       = module.estate.location
+}
+
+output "bastion_allowed_cidrs" {
+  description = "Source CIDRs allowed to reach the bastions, exactly as given in bastion_allowed_cidrs."
+  value       = var.bastion_allowed_cidrs
+}
+
+output "vnet_name" {
+  description = "Name of the virtual network."
+  value       = module.estate.vnet_name
+}
+
+output "vnet_id" {
+  description = "Azure resource ID of the virtual network."
+  value       = module.estate.vnet_id
+}
+
+# The estate exports subnet IDs, not names. An Azure resource ID ends in
+# .../subnets/<name>, so the last path segment is the name Azure shows.
+output "client_subnet_name" {
+  description = "Azure name of the subnet the client is deployed in."
+  value       = reverse(split("/", module.estate.subnet_ids["client"]))[0]
+}
+
+output "ad_netbios_name_input" {
+  description = "ad_netbios_name exactly as given (empty means it was left to default). The NetBIOS name actually used, given or derived, is ad_domain.netbios_name."
+  value       = var.ad_netbios_name
+}
+
+# abspath() returns forward slashes on Windows too, so basename() works
+# on every OS.
+output "private_key_file_name" {
+  description = "File name of the SSH private key Terraform wrote for the operator (full path in private_key_path), or null when no key file is written."
+  value       = module.estate.private_key_path == null ? null : basename(module.estate.private_key_path)
+}
