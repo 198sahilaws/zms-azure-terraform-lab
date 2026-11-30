@@ -3,6 +3,11 @@ output "vnet_id" {
   value       = azurerm_virtual_network.this.id
 }
 
+output "vnet_guid" {
+  description = "VNet resource GUID (the portal's \"VNet ID\" / az network vnet show resourceGuid), as opposed to the ARM resource ID in vnet_id."
+  value       = azurerm_virtual_network.this.guid
+}
+
 output "vnet_name" {
   description = "VNet name."
   value       = azurerm_virtual_network.this.name

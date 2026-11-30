@@ -134,7 +134,9 @@ locals {
     location              = module.estate.location
     bastion_allowed_cidrs = var.bastion_allowed_cidrs
     vnet_name             = module.estate.vnet_name
-    vnet_id               = module.estate.vnet_id
+    # The VNet's resource GUID, which the portal calls "VNet ID" (resourceGuid in
+    # az network vnet show), not the ARM resource ID; that is vnet_resource_id.
+    vnet_id = module.estate.vnet_guid
 
     # The estate exports subnet IDs, not names. An Azure resource ID ends in
     # .../subnets/<name>, so the last path segment is the name Azure shows.
@@ -205,8 +207,13 @@ output "vnet_name" {
 }
 
 output "vnet_id" {
-  description = "Azure resource ID of the virtual network."
+  description = "Resource GUID of the virtual network (the portal's VNet ID)."
   value       = local.quick_reference.vnet_id
+}
+
+output "vnet_resource_id" {
+  description = "ARM resource ID of the virtual network (/subscriptions/.../virtualNetworks/<name>), for az CLI --ids and other Terraform references. Not part of quick_reference."
+  value       = module.estate.vnet_id
 }
 
 output "client_subnet_name" {
