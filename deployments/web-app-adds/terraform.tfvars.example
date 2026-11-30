@@ -142,7 +142,7 @@ ad_netbios_name = ""   # "" = first label in upper case, max 15 chars (CORP)
 #   "none"    no public entry point; use serial console or az vm run-command
 # -----------------------------------------------------------------------------
 
-bastion_type = "linux"
+bastion_type = "windows"
 
 # -----------------------------------------------------------------------------
 # 7. Instance types
