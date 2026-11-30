@@ -106,41 +106,78 @@ output "verify_ad" {
 }
 
 # ---------------------------------------------------------------------------
-# Quick reference: single values, so each one works with
-# `terraform output -raw <name>` in scripts. The bastion public IP and the
-# Key Vault name are the bastion_public_ip and key_vault_name outputs above.
+# Quick reference. Every value is defined once in local.quick_reference and
+# exposed two ways:
+#   terraform output quick_reference         all of them, nothing else
+#   terraform output -raw web_private_ip     one value, for scripts
 # ---------------------------------------------------------------------------
+
+locals {
+  quick_reference = {
+    control_node_private_ip = try(module.estate.control_node.private_ip, null)
+
+    # The four tier keys always exist: local.tiers fixes them, whatever
+    # linux_distro / tier_os choose, so direct indexing cannot fail.
+    web_private_ip        = module.estate.linux_hosts["web"].private_ip
+    middleware_private_ip = module.estate.linux_hosts["middleware"].private_ip
+    db_private_ip         = module.estate.linux_hosts["db"].private_ip
+    client_private_ip     = module.estate.linux_hosts["client"].private_ip
+
+    # Linux SSH bastion (bastion_type default); null when it is not built.
+    bastion_private_ip = module.estate.bastion_private_ip
+    bastion_public_ip  = module.estate.bastion_public_ip
+
+    location              = module.estate.location
+    bastion_allowed_cidrs = var.bastion_allowed_cidrs
+    vnet_name             = module.estate.vnet_name
+    vnet_id               = module.estate.vnet_id
+
+    # The estate exports subnet IDs, not names. An Azure resource ID ends in
+    # .../subnets/<name>, so the last path segment is the name Azure shows.
+    client_subnet_name = reverse(split("/", module.estate.subnet_ids["client"]))[0]
+
+    key_vault_name        = module.estate.key_vault_name
+    ad_netbios_name_input = var.ad_netbios_name
+
+    # abspath() returns forward slashes on Windows too, so basename() works
+    # on every OS.
+    private_key_file_name = module.estate.private_key_path == null ? null : basename(module.estate.private_key_path)
+  }
+}
+
+output "quick_reference" {
+  description = "The 14 lab quick-reference values in one object (Terraform prints the keys alphabetically)."
+  value       = local.quick_reference
+}
 
 output "control_node_private_ip" {
   description = "Private IP of the Ansible control node (ansible-management subnet), or null when the estate has no control node."
-  value       = try(module.estate.control_node.private_ip, null)
+  value       = local.quick_reference.control_node_private_ip
 }
 
-# The four tier keys always exist: local.tiers fixes them, whatever
-# linux_distro / tier_os choose, so direct indexing cannot fail.
 output "web_private_ip" {
   description = "Private IP of the web server (private-app subnet)."
-  value       = module.estate.linux_hosts["web"].private_ip
+  value       = local.quick_reference.web_private_ip
 }
 
 output "middleware_private_ip" {
   description = "Private IP of the middleware server (private-app subnet)."
-  value       = module.estate.linux_hosts["middleware"].private_ip
+  value       = local.quick_reference.middleware_private_ip
 }
 
 output "db_private_ip" {
   description = "Private IP of the database server (private-app subnet)."
-  value       = module.estate.linux_hosts["db"].private_ip
+  value       = local.quick_reference.db_private_ip
 }
 
 output "client_private_ip" {
   description = "Private IP of the client (client subnet)."
-  value       = module.estate.linux_hosts["client"].private_ip
+  value       = local.quick_reference.client_private_ip
 }
 
 output "bastion_private_ip" {
   description = "Private IP of the Linux SSH bastion (public subnet), or null when bastion_type is windows or none."
-  value       = module.estate.bastion_private_ip
+  value       = local.quick_reference.bastion_private_ip
 }
 
 output "windows_bastion_private_ip" {
@@ -150,39 +187,35 @@ output "windows_bastion_private_ip" {
 
 output "location" {
   description = "Azure region everything was deployed to, as Azure reports it on the resource group."
-  value       = module.estate.location
+  value       = local.quick_reference.location
 }
 
 output "bastion_allowed_cidrs" {
   description = "Source CIDRs allowed to reach the bastions, exactly as given in bastion_allowed_cidrs."
-  value       = var.bastion_allowed_cidrs
+  value       = local.quick_reference.bastion_allowed_cidrs
 }
 
 output "vnet_name" {
   description = "Name of the virtual network."
-  value       = module.estate.vnet_name
+  value       = local.quick_reference.vnet_name
 }
 
 output "vnet_id" {
   description = "Azure resource ID of the virtual network."
-  value       = module.estate.vnet_id
+  value       = local.quick_reference.vnet_id
 }
 
-# The estate exports subnet IDs, not names. An Azure resource ID ends in
-# .../subnets/<name>, so the last path segment is the name Azure shows.
 output "client_subnet_name" {
   description = "Azure name of the subnet the client is deployed in."
-  value       = reverse(split("/", module.estate.subnet_ids["client"]))[0]
+  value       = local.quick_reference.client_subnet_name
 }
 
 output "ad_netbios_name_input" {
   description = "ad_netbios_name exactly as given (empty means it was left to default). The NetBIOS name actually used, given or derived, is ad_domain.netbios_name."
-  value       = var.ad_netbios_name
+  value       = local.quick_reference.ad_netbios_name_input
 }
 
-# abspath() returns forward slashes on Windows too, so basename() works
-# on every OS.
 output "private_key_file_name" {
   description = "File name of the SSH private key Terraform wrote for the operator (full path in private_key_path), or null when no key file is written."
-  value       = module.estate.private_key_path == null ? null : basename(module.estate.private_key_path)
+  value       = local.quick_reference.private_key_file_name
 }
