@@ -123,9 +123,13 @@ locals {
     db_private_ip         = module.estate.linux_hosts["db"].private_ip
     client_private_ip     = module.estate.linux_hosts["client"].private_ip
 
-    # Linux SSH bastion (bastion_type default); null when it is not built.
-    bastion_private_ip = module.estate.bastion_private_ip
-    bastion_public_ip  = module.estate.bastion_public_ip
+    # Whichever bastion bastion_type builds: the Linux one for linux or both,
+    # the Windows one for windows. The estate's bastion_* outputs are
+    # Linux-only (null for bastion_type = "windows"), so fall back to the
+    # windows_bastion_* pair. coalesce() errors when every argument is null
+    # (bastion_type = "none"); try() turns that into null.
+    bastion_private_ip = try(coalesce(module.estate.bastion_private_ip, module.estate.windows_bastion_private_ip), null)
+    bastion_public_ip  = try(coalesce(module.estate.bastion_public_ip, module.estate.windows_bastion_public_ip), null)
 
     location              = module.estate.location
     bastion_allowed_cidrs = var.bastion_allowed_cidrs
@@ -176,7 +180,7 @@ output "client_private_ip" {
 }
 
 output "bastion_private_ip" {
-  description = "Private IP of the Linux SSH bastion (public subnet), or null when bastion_type is windows or none."
+  description = "Private IP of the bastion bastion_type builds (Linux for linux or both, Windows for windows), or null when bastion_type is none."
   value       = local.quick_reference.bastion_private_ip
 }
 
