@@ -129,8 +129,8 @@ tier_os = {
 # changing the name later does not rename it (rebuild the DCs instead).
 # -----------------------------------------------------------------------------
 
-ad_domain_name  = "corp.example.com"
-ad_netbios_name = ""   # "" = first label in upper case, max 15 chars (CORP)
+ad_domain_name  = "safemarch.local"
+ad_netbios_name = "SAFEMARCH"   # "" = first label in upper case, max 15 chars (CORP)
 
 # -----------------------------------------------------------------------------
 # 6. Bastion
